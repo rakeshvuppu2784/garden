@@ -13,7 +13,7 @@ var CATS = {
   recharge:  { name: 'Phone Recharge', need: true },
   cab:       { name: 'Zero Cabs', need: true },
   fees:      { name: 'School Fees', need: true },
-  allen:     { name: 'Allen Fees', need: true, yearly: true },
+  allen:     { name: 'Allen Fees', need: true },
   food:      { name: 'Food out', need: false },
   shopping:  { name: 'Shopping', need: false },
   cosmetics: { name: 'Cosmetics', need: false },
@@ -39,7 +39,7 @@ function waitDays(amt) {
 }
 
 // Costs that add themselves on the 1st of each month. A yearly one is spread over 12 months.
-var REGULAR = ['fees', 'recharge', 'cab'];
+var REGULAR = ['allen', 'fees', 'recharge', 'cab'];
 function perMonth(r) {
   return r.yearly ? Math.round(r.amt / 12) : r.amt;
 }
