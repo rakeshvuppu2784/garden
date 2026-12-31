@@ -96,3 +96,26 @@ function totalsOf(entries) {
   });
   return months;
 }
+
+// Pocket money and savings for one girl, month by month. Wants come out of pocket money. What is left when a
+// month ends moves to savings. Spending past it, or a want marked "use my savings", comes out of savings.
+function walletOf(entries, pocket, allowance, from, today) {
+  var now = today.slice(0, 7), w = { pot: 0, months: {}, now: null };
+  for (var m = from; m <= now; m = addDays(m + '-28', 7).slice(0, 7)) {
+    var got = pocket && pocket[m] !== undefined ? pocket[m] : allowance, asked = 0, used = 0;
+    entries.forEach(function (e) {
+      if (e.del || e.d.slice(0, 7) !== m || !CATS[e.cat] || CATS[e.cat].need) return;
+      if (e.pot) asked += e.amt; else used += e.amt;
+    });
+    var before = w.pot, take = Math.min(w.pot, asked);
+    w.pot -= take; used += asked - take;
+    var more = Math.min(w.pot, Math.max(0, used - got));
+    w.pot -= more;
+    var x = { got: got, spent: used - more, left: Math.max(0, got - used), past: Math.max(0, used - got - more), out: take + more, saved: 0, before: before };
+    if (m < now) { x.saved = x.left; w.pot += x.left; }
+    x.pot = w.pot;
+    w.months[m] = x;
+    if (m === now) w.now = x;
+  }
+  return w;
+}
