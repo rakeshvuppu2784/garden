@@ -22,7 +22,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, notes: {}, parks: {}, outParks: {}, picks: {}, seen: [], kids: [] };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], kids: [] };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -93,8 +93,7 @@ function put(e) {
 }
 function log(cat, amt, d, qr, note) {
   const before = streakOf(live(), today()).best;
-  const e = { id: newId(), p: S.me.id, d, amt, cat, by: S.me.role === 'dad' ? 'dad' : 'self', qr: !!qr, c: today(), del: false };
-  if (note) S.notes[e.id] = note;
+  const e = { id: newId(), p: S.me.id, d, amt, cat, by: S.me.role === 'dad' ? 'dad' : 'self', qr: !!qr, c: today(), del: false, note: note || '' };
   put(e);
   const st = streakOf(live(), today());
   V.fresh = d; V.month = d.slice(0, 7);
@@ -191,9 +190,9 @@ function quickPicks() {
   return Object.entries(n).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => ({ cat: k.split('|')[0], amt: +k.split('|')[1] }));
 }
 function entryRow(e) {
-  const k = CATS[e.cat].need ? 'need' : 'want', note = S.notes[e.id];
-  const tag = e.by === 'dad' ? 'Added by Dad' : e.qr ? 'Dad paid' : '';
-  return `<div class="entry"><span class="icon tint-${k}">${ICONS[e.cat] || ICONS.garden}</span><div>${CATS[e.cat].name}${note || tag ? `<small>${esc([note, tag].filter(Boolean).join(', '))}</small>` : ''}</div>${e.amt ? `<b>${rs(e.amt)}</b>` : ''}${e.by === 'self' || S.me.role === 'dad' ? `<button class="icon" style="background:none" data-a="del" data-v="${esc(e.id)}" aria-label="Delete ${CATS[e.cat].name}">${ICONS.close}</button>` : ''}</div>`;
+  const k = CATS[e.cat].need ? 'need' : 'want', dad = S.me.role === 'dad', note = e.note;
+  const tag = e.by === 'dad' ? (dad ? 'Added by you' : 'Added by Dad') : e.qr ? (dad ? 'You paid' : 'Dad paid') : '';
+  return `<div class="entry"><span class="icon tint-${k}">${ICONS[e.cat] || ICONS.garden}</span><div>${CATS[e.cat].name}${note || tag ? `<small>${esc([note, tag].filter(Boolean).join(', '))}</small>` : ''}</div>${e.amt ? `<b>${rs(e.amt)}</b>` : ''}${e.by === (dad ? 'dad' : 'self') ? `<button class="icon" style="background:none" data-a="del" data-v="${esc(e.id)}" aria-label="Delete ${CATS[e.cat].name}">${ICONS.close}</button>` : ''}</div>`;
 }
 function moneyScreen() {
   const list = inMonth(V.month).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0));
@@ -202,7 +201,7 @@ function moneyScreen() {
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.allowance)}
     ${V.span === 'month' ? insight(V.month) : ''}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
-    <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
+    <div class="card" style="gap:4px"><h2>Every entry</h2><p class="soft">Dad can see these too.</p>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
 }
 function topWant(m) {
   const t = {}; inMonth(m).filter(isWant).forEach(e => { t[e.cat] = t[e.cat] || { cat: e.cat, amt: 0, n: 0 }; t[e.cat].amt += e.amt; t[e.cat].n++; });
@@ -253,15 +252,16 @@ function dadParks(k) {
 function dadScreen() {
   const k = S.kids[V.kid] || S.kids[0];
   if (!k) return '<section class="wrap"><h1>No one here yet</h1><p>Add the girls in the People tab of the sheet.</p></section>';
-  const mine = live().filter(e => e.p === k.id && e.by !== 'self' && e.d.startsWith(V.span === 'year' ? V.month.slice(0, 4) : V.month)).sort((a, b) => a.d < b.d ? 1 : -1);
+  const list = V.span === 'month' ? inMonth(V.month).filter(e => e.p === k.id).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)) : [];
+  let last = '';
   return `<section class="wrap">${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">' + esc(demoDad.me.name) + '’s view</button></div>' : ''}<div class="row between"><h1>The girls’ gardens</h1><button class="icon" data-a="settings" aria-label="Settings">${ICONS.gear}</button></div>
     <div class="seg">${S.kids.map((x, i) => `<button data-a="kid" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>
     <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Not logged yet today'}. Longest: ${k.streak.best}.</p></div>${FLAME}</div>
     ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>`}
     ${dadParks(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span, k.allowance)}
-    ${mine.length ? `<div class="card" style="gap:4px"><h2>Added by you</h2>${mine.map(e => `<div class="day">${dayName(e.d)}</div>${entryRow(e)}`).join('')}</div>` : ''}
-    <p class="soft">This screen shows totals, not ${esc(k.name)}’s single entries. She knows you can see her Maybe list. The sheet behind it does hold each amount, so leaving it closed is the deal you make with her.</p></section>`;
+    ${list.length ? `<div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}
+    <p class="soft">${esc(k.name)}’s app tells her you can see her entries, notes and Maybe list. Only she can change what she logged.</p></section>`;
 }
 
 /* ---------- logging ---------- */
@@ -279,7 +279,7 @@ function drawLog() {
       <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).filter(([v]) => v >= OPENS).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
       <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button data-a="key" data-v="${k}" ${k === 'x' ? 'aria-label="Delete digit"' : ''}>${k === 'x' ? ICONS.del : k}</button>`).join('')}</div>
       <button class="btn" data-a="step2" ${+f.s > 0 ? '' : 'disabled'}>Next</button>`
-    : head(`${rs(+f.s)} on what?`) + `<label>Note (optional, stays on this phone)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
+    : head(`${rs(+f.s)} on what?`) + `<label>Note (optional, ${dad ? `${esc(kid.name)} can see it` : 'Dad can see it'})<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
       ${dad ? `<div class="cats">${DAD_CATS.map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid</label>
       <h3 class="need">Needs</h3><div class="cats">${['metro', 'ride', 'lunch', 'health', 'books', 'otherneed'].map(cat).join('')}</div>
       <h3 class="want">Wants</h3>${+f.s > 200 && !f.maybe ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>A want of ${rs(+f.s)} is parked for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">Park it instead</button></div>` : ''}<div class="cats">${['food', 'shopping', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
@@ -304,8 +304,7 @@ function finish(cat, amt, d, qr, note) {
   V.fresh = null; V.freshTree = null;
 }
 function finishDad(cat, amt, d, note) {
-  const k = S.kids[V.kid] || S.kids[0], e = { id: newId(), p: k.id, d, amt, cat, by: 'dad', qr: false, c: today(), del: false };
-  if (note) S.notes[e.id] = note;
+  const k = S.kids[V.kid] || S.kids[0], e = { id: newId(), p: k.id, d, amt, cat, by: 'dad', qr: false, c: today(), del: false, note: note || '' };
   bump(k, e, 1); put(e); V.month = d.slice(0, 7); closeAll(); draw();
   toast(`${CATS[cat].name} ${rs(amt)} added for ${k.name}.`, e.id);
 }
@@ -333,7 +332,7 @@ function daySheet(d) {
 function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    ${dad ? '' : '<div class="card"><h3>What Dad sees</h3><p>His screen shows your category totals, your streak and your whole Maybe list, including what you decide. It doesn’t show your single entries, but their amounts, dates and categories are saved in the family’s Google Sheet, which Dad owns. Your notes never leave this phone.</p></div>'}
+    ${dad ? '' : '<div class="card"><h3>What Dad sees</h3><p>Everything you log: each entry with its date, amount and note, your streak, and your Maybe list with what you decide. It’s all saved in the family’s Google Sheet, which Dad owns. He can’t change what you logged in the app.</p></div>'}
     <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
@@ -438,7 +437,7 @@ const ACT = {
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async () => { const ok = await sync(); settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
   leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.kids = []; save(); draw(); },
-  swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
+  swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
 const endPark = (id, how) => { const x = S.parks[id]; if (x) putPark(Object.assign({}, x, { end: how, endOn: today() })); };

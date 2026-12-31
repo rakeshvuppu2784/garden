@@ -66,7 +66,7 @@ function streakOf(entries, today) {
   return s;
 }
 
-// Totals by month and category. This is all that Dad's screen receives.
+// Totals by month and category.
 function totalsOf(entries) {
   var months = {};
   entries.forEach(function (e) {
