@@ -6,7 +6,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const rs = n => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const pad = n => String(n).padStart(2, '0');
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+let asIf = null; // the welcome tour draws its pictures on a sample day
+const today = () => { if (asIf) return asIf; const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const mName = m => MONTHS[+m.slice(5) - 1];
@@ -23,7 +24,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -132,9 +133,11 @@ async function sync() {
     if (!Object.keys(S.outReg).length) S.kids = j.kids || []; V.err = '';
     save();
     if (!$('dialog[open]') && !(V.tab === 'maybe' && $('#mName') && ($('#mName').value || $('#mAmt').value))) draw();
+    if (!S.toured && S.me.role !== 'dad' && CFG.TOUR !== false && !$('dialog[open]')) openTour();
     if (sentNudge !== null && S.nudge) {
       if ($('#nudge')) settingsSheet();
-      toast(!sentNudge ? 'Reminder off.' : S.nudge.sent ? 'Reminder on. One is on its way now, so you can see it works.' : 'Saved, but the test reminder didn’t go through. Turn it off and on again.');
+      if ($('#tourNudge')) $('#tourNudge').outerHTML = tourNudge();
+      toast(!sentNudge ? (isDad() ? 'Notifications off.' : 'Reminder off.') : S.nudge.sent ? (isDad() ? 'Notifications on. One' : 'Reminder on. One') + ' is on its way now, so you can see it works.' : 'Saved, but the test didn’t go through. Turn it off and on again.');
     }
     return true;
   } catch (e) {
@@ -147,18 +150,19 @@ async function sync() {
 }
 
 /* ---------- the evening reminder ---------- */
-const canNudge = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isDad = () => S.me && S.me.role === 'dad';
+const canNudge = navigator.standalone === true && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const nudgeIsOn = () => !!(S.nudge && S.nudge.on) && V.sub !== null; // V.sub is null once we know this phone has none
 const nudgeWait = () => S.outNudge !== null;
 const keyBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function nudgeOn() {
   try {
-    if (await Notification.requestPermission() !== 'granted') { if ($('#nudge')) settingsSheet(); else draw(); return toast('Notifications are off for this app. You can change that in Settings on your iPhone.'); }
+    if (await Notification.requestPermission() !== 'granted') { if ($('#nudge')) settingsSheet(); else if ($('#tourNudge')) $('#tourNudge').outerHTML = tourNudge(); else draw(); return toast('Notifications are off for this app. You can change that in Settings on your iPhone.'); }
     const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
     if (old) await old.unsubscribe();
     V.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(S.nudge.key) });
-    S.outNudge = V.sub.endpoint; save();
-    if (await sync() === false) toast('You’re offline. The reminder switches on once you’re back.');
+    const j = V.sub.toJSON(); S.outNudge = { a: V.sub.endpoint, k: j.keys.p256dh, s: j.keys.auth }; save();
+    if (await sync() === false) toast('You’re offline. It switches on once you’re back.');
   } catch (e) { toast('That didn’t work. Close the app, open it again and retry.'); }
 }
 async function nudgeOff(quiet) {
@@ -169,9 +173,9 @@ async function nudgeOff(quiet) {
 function nudgeCard() {
   if (!S.nudge) return '';
   const blocked = canNudge && Notification.permission === 'denied';
-  return `<div class="card" id="nudge"><h3>8:30 pm reminder</h3><p>${!canNudge ? 'Open the app from its Home Screen icon to turn this on.' : blocked ? 'Notifications are off for this app. On your iPhone, open Settings, then Notifications, then Garden.' : nudgeWait() ? 'Saving your choice.' : nudgeIsOn() ? 'On. You only get it if you haven’t logged that day.' : 'Off. Get a nudge around 8:30 pm if you haven’t logged that day.'}</p>${!canNudge || blocked || nudgeWait() ? '' : nudgeIsOn() ? '<button class="btn line" data-a="nudgeoff">Turn off</button>' : '<button class="btn" data-a="nudgeon">Turn on</button>'}</div>`;
+  return `<div class="card" id="nudge"><h3>${isDad() ? 'Notifications' : '8:30 pm reminder'}</h3><p>${!canNudge ? 'Open the app from its Home Screen icon to turn this on.' : blocked ? 'Notifications are off for this app. On your iPhone, open Settings, then Notifications, then Garden.' : nudgeWait() ? 'Saving your choice.' : nudgeIsOn() ? (isDad() ? 'On. You get a notification with the details each time one of the girls logs something, and a note around 9 pm if one of them hasn’t logged that day.' : 'On. You only get it if you haven’t logged that day.') : isDad() ? 'Off. Get a notification with the details each time one of the girls logs something, and a note around 9 pm if one of them hasn’t.' : 'Off. Get a nudge around 8:30 pm if you haven’t logged that day.'}</p>${!canNudge || blocked || nudgeWait() ? '' : nudgeIsOn() ? '<button class="btn line" data-a="nudgeoff">Turn off</button>' : '<button class="btn" data-a="nudgeon">Turn on</button>'}</div>`;
 }
-const nudgeOffer = () => !S.nudge || !canNudge || S.nudgeNo || nudgeIsOn() || nudgeWait() || Notification.permission === 'denied' ? '' : `<div class="card"><h3>Want a nudge at 8:30 pm?</h3><p class="soft">Only on days you haven’t logged yet.</p><div class="row between"><button class="btn" data-a="nudgeon" style="flex:1">Turn on</button><button class="link" data-a="nudgeno">Not now</button></div></div>`;
+const nudgeOffer = () => !S.nudge || !canNudge || S.nudgeNo || nudgeIsOn() || nudgeWait() || Notification.permission === 'denied' ? '' : `<div class="card"><h3>${isDad() ? 'Hear about each entry?' : 'Want a nudge at 8:30 pm?'}</h3><p class="soft">${isDad() ? 'The details whenever one of the girls logs something, and a note around 9 pm if one of them hasn’t.' : 'Only on days you haven’t logged yet.'}</p><div class="row between"><button class="btn" data-a="nudgeon" style="flex:1">Turn on</button><button class="link" data-a="nudgeno">Not now</button></div></div>`;
 
 /* ---------- shared pieces ---------- */
 const barList = (cats, max, kind) => `<div class="bars">${cats.map(([c, a]) => `<div class="bar">${ICONS[c]}<span>${CATS[c].name}</span><b>${rs(a)}</b><span class="t"><i class="fill-${kind}" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div>`;
@@ -200,7 +204,7 @@ const monthBar = () => {
 /* ---------- screens for her ---------- */
 function gardenScreen() {
   const t = today(), m = t.slice(0, 7), st = streakOf(Object.values(S.entries), t), next = TREES.find(x => x.days > st.best);
-  const sky = skyFor(new Date().getHours()), w = wantsIn(m), pick = pickState(m);
+  const sky = skyFor(asIf ? 10 : new Date().getHours()), w = wantsIn(m), pick = pickState(m);
   const last = mAdd(m, -1), recapDue = +t.slice(8) <= 7 && !S.seen.includes(last) && inMonth(last).some(e => e.by === 'self');
   const quick = quickPicks(), autos = inMonth(m).filter(e => e.by === 'auto');
   return `<section class="scene" style="background:${sky.sky};color:${sky.ink}">
@@ -208,7 +212,7 @@ function gardenScreen() {
     <header><div><h1>${esc(S.me.name)}’s garden</h1><div class="streak">${FLAME}<span>${st.cur ? `${plural(st.cur, 'day')} in a row` : soon() ? `Opens on ${shortDay(OPENS)}` : 'Log today to start a streak'}</span></div></div>
     ${S.me.role === 'dad' ? '' : `<button class="icon" data-a="settings" aria-label="Settings" style="margin-top:-6px;margin-right:-10px">${ICONS.gear}</button>`}</header></section>
   <section class="panel">
-    ${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">See Dad’s view</button></div>' : ''}
+    ${CFG.DEMO && !asIf ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">See Dad’s view</button></div>' : ''}
     ${recapDue ? `<button class="btn" style="background:#FFD84D;color:var(--ink)" data-a="recap" data-v="${last}">Your ${mName(last)} recap is ready</button>` : ''}
     ${st.yesterdayOpen ? `<div class="card row between" style="display:flex"><span>Yesterday is still open.</span><button class="link" data-a="log" data-v="${addDays(t, -1)}">Add it</button></div>` : ''}
     ${soon() ? `<div class="card"><h2>Your garden opens on ${shortDay(OPENS)}</h2><p>Log every day from then on, even the days you spend nothing. Three days in a row grows your first tree.</p></div>` : `<div style="display:grid;gap:10px"><button class="btn" data-a="log">${st.today ? 'Log another spend' : 'Log today’s spending'}</button>
@@ -333,6 +337,7 @@ function dadScreen() {
     <div class="seg">${S.kids.map((x, i) => `<button data-a="kid" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>
     <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Not logged yet today'}. Longest: ${k.streak.best}.${k.nudge ? ` Evening reminder ${k.nudge}.` : ''}</p></div><span style="flex:none">${FLAME}</span></div>
     ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>`}
+    ${nudgeOffer()}
     ${dadParks(k)}
     ${dadRegular(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span, k.allowance)}
@@ -352,11 +357,12 @@ function openEdit(id) {
   V.draft = { d: e.d, s: String(e.amt + (e.back || 0)), step: 1, qr: e.qr, maybe: null, note: e.note || '', edit: id, cat: e.cat, back: e.back || '' };
   drawLog(); openSheet();
 }
-function drawLog() {
+const drawLog = () => { $('#sheet').innerHTML = logHtml(); };
+function logHtml() {
   const f = V.draft, dad = S.me.role === 'dad', kid = dad && (S.kids[V.kid] || S.kids[0]), y = addDays(today(), -1);
   const head = t => `<div class="row between"><button class="icon" data-a="${f.step === 2 ? 'step1' : 'close'}" aria-label="${f.step === 2 ? 'Back' : 'Close'}">${f.step === 2 ? ICONS.back : ICONS.close}</button><h2>${t}</h2><span class="icon"></span></div>`;
   const cat = c => `<button class="tint-${CATS[c].need ? 'need' : 'want'}" ${f.edit && c === f.cat ? 'aria-pressed="true"' : ''} data-a="cat" data-v="${c}">${ICONS[c]}${CATS[c].name}</button>`;
-  $('#sheet').innerHTML = `<div class="sheet">` + (f.step === 1
+  return `<div class="sheet">` + (f.step === 1
     ? head(f.edit ? `Edit ${lower(f.cat)}` : dad ? `A need for ${esc(kid.name)}` : 'How much?') + `<div class="amount ${f.s ? '' : 'zero'}" aria-live="polite">₹${f.s ? esc(f.s.replace(/^\d+/, x => (+x).toLocaleString('en-IN'))) : '0'}</div>
       <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).filter(([v]) => v >= OPENS).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
       <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button data-a="key" data-v="${k}" ${k === 'x' ? 'aria-label="Delete digit"' : ''}>${k === 'x' ? ICONS.del : k}</button>`).join('')}</div>
@@ -447,6 +453,7 @@ function settingsSheet() {
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
     <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${nudgeCard()}
+    <button class="btn line" data-a="tour">${dad ? 'See the girls’ welcome tour' : 'See the welcome tour'}</button>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
 }
@@ -492,25 +499,81 @@ function openRecap(m) {
   const x = top[0] ? Math.max(50, Math.floor(top[0].amt * .8 / 50) * 50) : 0, p = S.picks[nm] || {};
   const opt = (k, l, c, v) => `<button class="pick" data-a="pick" data-v="${nm}|${k}|${c || ''}|${v || ''}" aria-pressed="${p.k === k}">${l}</button>`;
   s.push(['#E3D3FA', `<h2>Pick one thing for ${mName(nm)}</h2><div style="display:grid;gap:10px">${top[0] && x < top[0].amt ? opt('trim', `Keep ${CATS[top[0].cat].name.toLowerCase()} under ${rs(x)}`, top[0].cat, x) : ''}${opt('quiet', 'Have 10 days with no wants')}${opt('daily', 'Log every day')}${opt('none', 'Nothing new, just keep tracking')}</div><p>It’s your plan. You can change it any time.</p>`]);
-  const r = $('#recap');
-  r.dataset.m = m;
-  r.innerHTML = `<div class="ticks" aria-hidden="true">${s.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><div class="reel" tabindex="0">${s.map(x => `<section class="slide" style="background:${x[0]}">${x[1]}</section>`).join('')}</div>
-    <div class="reelnav"><button class="btn alt" data-a="reel" data-v="-1" aria-label="Close recap">${ICONS.close}</button><button class="btn" data-a="reel" data-v="1">Next</button></div>`;
+  showReel(s, 'recap', () => { if (!S.seen.includes(m)) { S.seen.push(m); keepState(); } });
+}
+// Slides she moves through one at a time: the monthly recap and the welcome tour.
+let reelDone = null;
+function showReel(s, what, done) {
+  const r = $('#recap'), last = what === 'recap' ? 'Done' : 'Start';
+  reelDone = done; r.setAttribute('aria-label', what === 'recap' ? 'Monthly recap' : 'Welcome tour');
+  r.innerHTML = `<div class="ticks" aria-hidden="true">${s.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><div class="reel" tabindex="0">${s.map(x => `<section class="slide ${x[2] || ''}" style="background:${x[0]}">${x[1]}</section>`).join('')}</div>
+    <div class="reelnav"><button class="btn alt" data-a="reel" data-v="-1" aria-label="Close ${what}">${ICONS.close}</button><button class="btn" data-a="reel" data-v="1">Next</button></div>`;
   const reel = r.querySelector('.reel');
   reel.onscroll = () => {
     const i = Math.round(reel.scrollLeft / reel.clientWidth), end = i === s.length - 1;
     r.querySelectorAll('.ticks i').forEach((t, j) => t.classList.toggle('on', j <= i));
     const b = r.querySelectorAll('.reelnav button');
-    b[0].innerHTML = i ? ICONS.back : ICONS.close; b[0].setAttribute('aria-label', i ? 'Back' : 'Close recap'); b[1].textContent = end ? 'Done' : 'Next';
+    b[0].innerHTML = i ? ICONS.back : ICONS.close; b[0].setAttribute('aria-label', i ? 'Back' : `Close ${what}`); b[1].textContent = end ? last : 'Next';
   };
   r.showModal(); reel.scrollLeft = 0;
 }
 function reelBy(n) {
   const r = $('#recap'), reel = r.querySelector('.reel'), i = Math.round(reel.scrollLeft / reel.clientWidth) + n;
   if (i < 0) return r.close();
-  if (i >= reel.children.length) { const m = r.dataset.m; if (!S.seen.includes(m)) { S.seen.push(m); keepState(); } r.close(); draw(); return; }
+  if (i >= reel.children.length) { if (reelDone) reelDone(); r.close(); draw(); return; }
   reel.scrollTo({ left: i * reel.clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
+
+/* ---------- welcome tour ---------- */
+// A made-up month, so the pictures in the tour show a garden that is already growing.
+function sampleMonth(p) {
+  const E = {}; let n = 0;
+  const add = (d, cat, amt, by, note) => { const id = 'tour' + (++n); E[id] = { id, p, d, c: d, cat, amt, by: by || 'self', qr: false, del: false, note: note || '', v: n }; };
+  add('2027-02-01', 'recharge', 260, 'auto');
+  for (let i = 1; i <= 24; i++) {
+    const d = `2027-02-${pad(i)}`;
+    if (i === 12) continue;
+    if (i % 7 === 6) add(d, 'food', 120 + i * 5, 'self', 'With friends'); else if (i % 7 === 3) add(d, 'food', 80); else if (i === 9) add(d, 'cosmetics', 199, 'self', 'Nail polish'); else if (i === 17) add(d, 'fun', 150); else if (i === 21) add(d, 'shopping', 349); else if (i % 7 !== 0) add(d, 'ride', 60); else add(d, 'none', 0);
+    if (i % 7 === 1) add(d, 'stationery', 45);
+  }
+  return E;
+}
+function openTour() {
+  const real = S, seen = V, dad = isDad(), kid = dad ? S.kids[V.kid] || S.kids[0] : S.me, shots = {};
+  if (!kid) return;
+  const me = { id: kid.id, name: kid.name, role: 'kid', allowance: kid.allowance || 2000, german: !!kid.german, cab: !!kid.cab };
+  const park = (id, name, amt, on, end) => ({ id, p: me.id, name, amt, on, end: end || '', endOn: end ? '2027-02-20' : '' });
+  // The real screens, with their buttons switched off.
+  const shot = (html, up, tab) => `<div class="shot" inert aria-hidden="true"><div><div class="up" style="top:-${up}px">${html}</div>${tab ? navBar(tab) : ''}</div></div>`.replace(/ (id|for|required|role|tabindex)="[^"]*"/g, '').replace(/ data-a="/g, ' data-x="');
+  try {
+    asIf = '2027-02-24';
+    S = { code: '', me, entries: sampleMonth(me.id), out: {}, parks: { a: park('a', 'Headphones', 1499, '2027-02-22'), b: park('b', 'Phone case', 450, '2027-02-18', 'skip') }, outParks: {}, picks: {}, seen: ['2027-01'], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null };
+    V = { tab: 'garden', month: '2027-02', span: 'month', kid: 0, draft: { d: asIf, s: '180', step: 2, qr: false, note: 'With friends', back: '' } };
+    shots.garden = shot(gardenScreen(), 0, 'garden');
+    shots.log = shot(logHtml(), 0);
+    shots.money = shot(moneyScreen(), 0, 'money');
+    shots.maybe = shot(maybeScreen(), 402, 'maybe');
+    shots.trees = shot(treesScreen(), 0, 'trees');
+    const top = topWant('2027-02');
+    shots.recap = shot(`<div style="background:#FFD84D;padding:40px 24px 600px;display:grid;gap:20px"><h2 style="font-size:38px;line-height:1.03">Your biggest want was ${lower(top[0].cat)}</h2>${bubbles(top.slice(0, 3)).replace('<svg', '<svg style="display:block;width:100%"')}</div>`, 0);
+  } finally { asIf = null; S = real; V = seen; }
+  const s = [
+    ['#BDE4FF', `<h2>Welcome, ${esc(me.name)}</h2><p>This garden is yours. Log your spending each day and something grows.</p>${shots.garden}`, 'tour'],
+    ['#FFD84D', `<h2>Log it in seconds</h2><p>Type the amount, then tap what it was for. If Dad paid, tick that. Spent nothing? That counts too.</p>${shots.log}`, 'tour'],
+    ['#A6E3BE', `<h2>See where it goes</h2><p>Needs are green, wants are pink. You have ${rs(me.allowance)} a month for wants.</p>${shots.money}`, 'tour'],
+    ['#FFD9E6', `<h2>Want something? Park it</h2><p>Small things wait a day, big ones a week. Then decide if you still want it.</p>${shots.maybe}`, 'tour'],
+    ['#C9D4FF', `<h2>Keep the streak, grow trees</h2><p>Three days in a row grows your first. Rain days cover the odd day you miss.</p>${shots.trees}`, 'tour'],
+    ['#FFB98C', `<h2>Look back each month</h2><p>A short recap shows your biggest want, your no-wants days and one thing to try next.</p>${shots.recap}`, 'tour'],
+    ['#BDE4FF', `<h2>${soon() ? `Your garden opens on ${shortDay(OPENS)}` : 'Your garden is ready'}</h2><p>${soon() ? 'Log every day from then on, even the days you spend nothing.' : 'Log something today, even if you spent nothing.'}</p>${dad ? '' : tourNudge()}<svg viewBox="0 0 342 210" aria-hidden="true"><path d="M0 150C80 120 200 160 342 128V210H0Z" fill="#5FBB7C"/><g transform="translate(90 146)">${treeArt(TREES[1])}</g><g transform="translate(250 144) scale(.9)">${treeArt(TREES[8])}</g>${['food', 'quiet', 'shopping', 'fun', 'quiet', 'gifts'].map((f, i) => `<g transform="translate(${30 + i * 56} ${190 - i % 2 * 12}) scale(1.200)">${FLOWERS[f].art}</g>`).join('')}</svg>`]
+  ];
+  showReel(s, 'tour', null);
+  if (!dad && !S.toured) { S.toured = true; save(); }
+}
+const tourNudge = () => {
+  if (!S.nudge || !canNudge || Notification.permission === 'denied') return '<div id="tourNudge" hidden></div>';
+  const on = nudgeIsOn(), wait = nudgeWait();
+  return `<div class="card" id="tourNudge"><h3>${on ? 'Your 8:30 pm nudge is on' : wait ? 'Turning it on' : 'Want a nudge at 8:30 pm?'}</h3><p>${on ? 'One is on its way now, so you can see it works.' : 'Only on days you haven’t logged yet.'}</p>${on || wait ? '' : '<button class="btn" data-a="nudgeon">Turn on</button>'}</div>`;
+};
 
 /* ---------- joining ---------- */
 function joinScreen() {
@@ -522,13 +585,12 @@ function joinScreen() {
 }
 
 /* ---------- drawing and events ---------- */
+const navBar = on => `<nav aria-label="Main">${[['garden', 'Garden'], ['money', 'Money'], ['trees', 'Trees'], ['maybe', 'Maybe']].map(([k, l]) => `<button data-a="tab" data-v="${k}" ${on === k ? 'aria-current="page"' : ''}>${ICONS[k]}${l}</button>`).join('')}</nav>`;
 function draw() {
   const app = $('#app');
   if (!S.me) { app.innerHTML = joinScreen(); return; }
   if (S.me.role === 'dad') { app.innerHTML = dadScreen(); return; }
-  const tabs = [['garden', 'Garden'], ['money', 'Money'], ['trees', 'Trees'], ['maybe', 'Maybe']];
-  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: treesScreen, maybe: maybeScreen }[V.tab]() +
-    `<nav aria-label="Main">${tabs.map(([k, l]) => `<button data-a="tab" data-v="${k}" ${V.tab === k ? 'aria-current="page"' : ''}>${ICONS[k]}${l}</button>`).join('')}</nav>`;
+  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: treesScreen, maybe: maybeScreen }[V.tab]() + navBar(V.tab);
 }
 const keepNote = () => { const n = $('#note'), q = $('#qr'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); if (q) V.draft.qr = q.checked; };
 const ACT = {
@@ -549,13 +611,13 @@ const ACT = {
   undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
   nudgeon: nudgeOn, nudgeoff: () => nudgeOff(), nudgeno: () => { S.nudgeNo = true; save(); draw(); toast('You can turn it on later in Settings.'); },
-  settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
+  tour: () => { closeAll(); openTour(); }, settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
   pick: v => { const p = v.split('|'); S.picks[p[0]] = { k: p[1], cat: p[2], x: +p[3] }; keepState(); document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async () => { const ok = await sync(); settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
+  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };

@@ -3,8 +3,13 @@ const CACHE = 'garden-1';
 const FILES = ['./', 'index.html', 'styles.css', 'config.js', 'shared.js', 'art.js', 'app.js', 'manifest.webmanifest', 'fonts/bricolage.woff2', 'fonts/bricolage-ext.woff2', 'fonts/figtree.woff2', 'fonts/figtree-ext.woff2', 'icons/icon-180.png', 'icons/icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
-// The evening reminder. It carries no details, so nothing about her spending passes through Apple.
-self.addEventListener('push', e => e.waitUntil(self.registration.showNotification('Time to water your garden', { body: 'Log today’s spending. Spent nothing? That counts too.', icon: 'icons/icon-192.png', tag: 'evening' })));
+// With no message inside, it is the evening reminder. Dad's come with details, locked so only his phone can read them.
+self.addEventListener('push', e => {
+  let say = null;
+  try { say = e.data ? e.data.json() : null; } catch (err) {}
+  e.waitUntil(say && say.t ? self.registration.showNotification(say.t, { body: say.b, icon: 'icons/icon-192.png' })
+    : self.registration.showNotification('Time to water your garden', { body: 'Log today’s spending. Spent nothing? That counts too.', icon: 'icons/icon-192.png', tag: 'evening' }));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(open => open.length ? open[0].focus() : self.clients.openWindow('./')));

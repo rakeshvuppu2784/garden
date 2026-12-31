@@ -134,9 +134,15 @@ input[type=text],input[type=number]{height:50px;border:2px solid var(--line);bor
 .reel{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .reel::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;scroll-snap-align:start;padding:64px 24px 100px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
-.slide h2{font-size:38px;line-height:1.03}
-.slide p{font-size:18px}
-.slide svg{display:block;width:100%;height:auto}
+.slide h2:not(.shot *){font-size:38px;line-height:1.03}
+.slide p:not(.shot *){font-size:18px}
+.slide svg:not(.shot *){display:block;width:100%;height:auto}
+/* welcome tour: the real screens, drawn small inside a phone */
+.tour{padding-bottom:calc(98px + env(safe-area-inset-bottom));overflow:hidden}
+.shot{--z:.74;flex:1;min-height:0;box-sizing:content-box;width:calc(390px*var(--z));margin:6px auto 0;border:8px solid var(--ink);border-radius:36px;overflow:hidden;background:var(--page)}
+.shot>div{width:390px;height:calc(100%/var(--z));transform:scale(var(--z));transform-origin:0 0;overflow:hidden;position:relative}
+.shot .up{position:relative;padding-bottom:0}
+@media (max-width:360px){.shot{--z:.62}}
 .ticks{position:absolute;inset:18px 24px auto;display:flex;gap:5px;z-index:1;align-items:center}
 .ticks i{flex:1;height:5px;border-radius:9px;background:rgba(27,26,58,.22)}.ticks i.on{background:var(--ink)}
 .reelnav{position:absolute;inset:auto 24px calc(22px + env(safe-area-inset-bottom));display:grid;grid-template-columns:56px 1fr;gap:10px}
