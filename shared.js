@@ -17,6 +17,20 @@ var CATS = {
   none:      { name: 'Nothing spent', need: true }
 };
 
+// Nothing can be logged or parked before this day.
+var START = '2027-01-01';
+
+// How many days a want is parked before deciding, by price.
+var TIERS = [
+  { upTo: 200, days: 1, name: 'Up to ₹200' },
+  { upTo: 500, days: 2, name: '₹201 to ₹500' },
+  { upTo: 1000, days: 4, name: '₹501 to ₹1,000' },
+  { upTo: Infinity, days: 7, name: 'Above ₹1,000' }
+];
+function waitDays(amt) {
+  return TIERS.filter(function (t) { return amt <= t.upTo; })[0].days;
+}
+
 function addDays(iso, n) {
   var p = iso.split('-');
   return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10);

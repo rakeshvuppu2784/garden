@@ -17,12 +17,18 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const dayName = d => d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yesterday' : `${DAYS[dow(d)]} ${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const sum = a => a.reduce((x, y) => x + y, 0);
+const OPENS = CFG.DEMO ? '2000-01-01' : START;
+const soon = () => today() < OPENS;
+const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
+const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, notes: {}, maybe: [], picks: {}, seen: [], kids: [] };
+let S = { code: '', me: null, entries: {}, out: {}, notes: {}, parks: {}, outParks: {}, picks: {}, seen: [], kids: [] };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
 if (!CFG.DEMO) try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+delete S.maybe; // the old list was private to the phone, so it is never uploaded
+const parked = () => Object.values(S.parks).sort((a, b) => a.on < b.on ? 1 : -1);
 const save = () => { if (!CFG.DEMO) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------- facts drawn from the entries ---------- */
@@ -36,12 +42,12 @@ function bed(m) {
   const st = streakOf(live(), today()), t = today(), wants = {};
   inMonth(m).filter(isWant).forEach(e => { (wants[e.d] = wants[e.d] || {})[e.cat] = (wants[e.d][e.cat] || 0) + e.amt; });
   const logged = new Set(inMonth(m).filter(e => e.by === 'self').map(e => e.d));
-  const first = Object.keys(st.done).sort()[0] || t;
+  const first = Object.keys(st.done).sort()[0] || (soon() ? OPENS : t);
   return Array.from({ length: mLen(m) }, (_, i) => {
     const d = `${m}-${pad(i + 1)}`, w = wants[d];
     const kind = logged.has(d) ? (w ? Object.keys(w).sort((a, b) => w[b] - w[a])[0] : 'quiet')
       : d > t || d < first ? 'future' : d === t || (d === addDays(t, -1) && st.yesterdayOpen) ? 'open' : st.rained[d] ? 'rain' : 'missed';
-    const says = { future: d > t ? 'to come' : 'before you started', open: 'ready to log', rain: 'watered by a rain day', missed: 'nothing logged' }[kind] || FLOWERS[kind].name;
+    const says = { future: d > t || soon() ? 'to come' : 'before you started', open: 'ready to log', rain: 'watered by a rain day', missed: 'nothing logged' }[kind] || FLOWERS[kind].name;
     return { n: d, kind, fresh: V.fresh === d, label: `${i + 1} ${mName(m)}, ${says}` };
   });
 }
@@ -55,7 +61,7 @@ function challenge() {
   const done = streakOf(live(), today()).done;
   const list = [
     { t: 'Three days with no wants', n: 3, at: quietDays(week), p: 'Metro and lunch don’t count.' },
-    { t: 'Think over one thing before buying it', n: 1, at: S.maybe.filter(x => x.on >= week[0]).length, p: 'Add it to your Maybe list.' },
+    { t: 'Think over one thing before buying it', n: 1, at: parked().filter(x => x.on >= week[0]).length, p: 'Add it to your Maybe list.' },
     { t: 'Log all seven days', n: 7, at: week.filter(d => done[d]).length, p: 'Days with no spending count too.' },
     { t: 'Four days with no wants', n: 4, at: quietDays(week), p: 'Metro and lunch don’t count.' }
   ];
@@ -67,12 +73,12 @@ function badges() {
   const past = [...new Set(mine.map(e => e.d.slice(0, 7)))].filter(m => m < today().slice(0, 7));
   const days = Object.keys(st.done).sort(); let run = 0, bestRun = 0, prev = '';
   days.forEach(d => { run = wantsOn(d) ? 0 : (addDays(prev || '2000-01-01', 1) === d ? run + 1 : 1); bestRun = Math.max(bestRun, run); prev = d; });
-  const gone = S.maybe.filter(x => x.end);
+  const gone = parked().filter(x => x.end);
   return [
     ['First seed', 'Log your first day', days.length > 0, '#5AC8FA'],
     ['Three quiet days', 'Three days in a row with no wants', bestRun >= 3, '#7BD08F'],
     ['Sorter', 'Sort 25 spends into needs and wants', mine.filter(e => e.amt > 0).length >= 25, '#FFB169'],
-    ['Slept on it', 'Decide on something from your Maybe list', gone.length > 0, '#F58BB2'],
+    ['Slept on it', 'Wait out a parked want before deciding', gone.some(x => x.endOn >= readyOn(x)), '#F58BB2'],
     ['Full bloom', 'Log every day of a month', past.some(m => monthDays(m).every(d => st.done[d])), '#FFD84D'],
     ['Within reach', `Finish a month within ${rs(S.me.allowance)} of wants`, past.some(m => wantsIn(m) <= S.me.allowance), '#9DB0FF'],
     ['Let it go', 'Skip ₹500 of maybes', sum(gone.filter(x => x.end === 'skip').map(x => x.amt)) >= 500, '#C9A2F5'],
@@ -101,18 +107,23 @@ async function sync() {
   if (CFG.DEMO || !S.code || !CFG.API) return;
   if (busy) { again = true; return; }
   busy = true;
-  const sent = Object.assign({}, S.out);
+  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks);
   try {
-    const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean) }) });
+    const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean) }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'server');
     Object.keys(sent).forEach(id => { if (S.out[id] === sent[id]) delete S.out[id]; });
     const next = {};
     j.entries.forEach(e => { next[e.id] = e; });
     Object.keys(S.out).forEach(id => { if (S.entries[id]) next[id] = S.entries[id]; });
+    Object.keys(sentParks).forEach(id => { if (S.outParks[id] === sentParks[id]) delete S.outParks[id]; });
+    const parks = {};
+    (j.parks || []).forEach(x => { parks[x.id] = x; });
+    Object.keys(S.outParks).forEach(id => { if (S.parks[id]) parks[id] = S.parks[id]; });
+    S.parks = parks;
     S.entries = next; S.me = j.me; S.kids = j.kids || []; V.err = '';
     save();
-    if (!$('dialog[open]')) draw();
+    if (!$('dialog[open]') && !(V.tab === 'maybe' && $('#mName') && ($('#mName').value || $('#mAmt').value))) draw();
     return true;
   } catch (e) {
     V.err = e.message === 'code' ? 'code' : 'offline';
@@ -157,14 +168,14 @@ function gardenScreen() {
   const quick = quickPicks();
   return `<section class="scene" style="background:${sky.sky};color:${sky.ink}">
     ${gardenArt({ days: bed(m), best: st.best, next, sky, fresh: V.freshTree })}
-    <header><div><h1>${esc(S.me.name)}’s garden</h1><div class="streak">${FLAME}<span>${st.cur ? `${plural(st.cur, 'day')} in a row` : 'Log today to start a streak'}</span></div></div>
+    <header><div><h1>${esc(S.me.name)}’s garden</h1><div class="streak">${FLAME}<span>${st.cur ? `${plural(st.cur, 'day')} in a row` : soon() ? `Opens on ${shortDay(OPENS)}` : 'Log today to start a streak'}</span></div></div>
     ${S.me.role === 'dad' ? '' : `<button class="icon" data-a="settings" aria-label="Settings" style="margin-top:-6px;margin-right:-10px">${ICONS.gear}</button>`}</header></section>
   <section class="panel">
     ${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">See Dad’s view</button></div>' : ''}
     ${recapDue ? `<button class="btn" style="background:#FFD84D;color:var(--ink)" data-a="recap" data-v="${last}">Your ${mName(last)} recap is ready</button>` : ''}
     ${st.yesterdayOpen ? `<div class="card row between" style="display:flex"><span>Yesterday is still open.</span><button class="link" data-a="log" data-v="${addDays(t, -1)}">Add it</button></div>` : ''}
-    <div style="display:grid;gap:10px"><button class="btn" data-a="log">${st.today ? 'Log another spend' : 'Log today’s spending'}</button>
-    ${st.today ? '' : `<button class="btn alt" data-a="nothing" data-v="${t}">I spent nothing today</button>`}</div>
+    ${soon() ? `<div class="card"><h2>Your garden opens on ${shortDay(OPENS)}</h2><p>Log every day from then on, even the days you spend nothing. Three days in a row grows your first tree.</p></div>` : `<div style="display:grid;gap:10px"><button class="btn" data-a="log">${st.today ? 'Log another spend' : 'Log today’s spending'}</button>
+    ${st.today ? '' : `<button class="btn alt" data-a="nothing" data-v="${t}">I spent nothing today</button>`}</div>`}
     ${quick.length ? `<div class="chips">${quick.map(q => `<button class="chip" data-a="quick" data-v="${q.cat}|${q.amt}">${ICONS[q.cat]}${CATS[q.cat].name} ${rs(q.amt)}</button>`).join('')}</div>` : ''}
     <div class="card"><div class="row between"><h3>Wants in ${mName(m)}</h3><b>${rs(w)}</b></div>
       <div class="meter"><i style="width:${Math.min(100, w / S.me.allowance * 100)}%"></i></div>
@@ -181,7 +192,7 @@ function quickPicks() {
 }
 function entryRow(e) {
   const k = CATS[e.cat].need ? 'need' : 'want', note = S.notes[e.id];
-  const tag = e.by === 'dad' ? 'Added by Dad' : e.by === 'auto' ? 'Added monthly' : e.qr ? 'Dad paid by QR' : '';
+  const tag = e.by === 'dad' ? 'Added by Dad' : e.qr ? 'Dad paid' : '';
   return `<div class="entry"><span class="icon tint-${k}">${ICONS[e.cat] || ICONS.garden}</span><div>${CATS[e.cat].name}${note || tag ? `<small>${esc([note, tag].filter(Boolean).join(', '))}</small>` : ''}</div>${e.amt ? `<b>${rs(e.amt)}</b>` : ''}${e.by === 'self' || S.me.role === 'dad' ? `<button class="icon" style="background:none" data-a="del" data-v="${esc(e.id)}" aria-label="Delete ${CATS[e.cat].name}">${ICONS.close}</button>` : ''}</div>`;
 }
 function moneyScreen() {
@@ -216,17 +227,26 @@ function treesScreen() {
     ${b.map(x => `<div class="badge ${x.got ? '' : 'locked'}">${hex(x.color, x.got)}<div><b>${x.name}</b><small>${x.how}</small></div></div>`).join('')}</div></section>`;
 }
 function maybeScreen() {
-  const open = S.maybe.filter(x => !x.end), kept = sum(S.maybe.filter(x => x.end === 'skip').map(x => x.amt));
-  return `<section class="wrap"><h1>Maybe list</h1><p>Want something? Park it here for two days, then decide. Only you can see this list.</p>
-    <form class="card" id="maybeForm"><label>What is it?<input type="text" id="mName" maxlength="40" autocomplete="off" required></label><label>Price in rupees<input type="number" id="mAmt" inputmode="decimal" min="1" step="any" required></label><button class="btn">Park it</button></form>
+  const all = parked(), open = all.filter(x => !x.end), kept = sum(all.filter(x => x.end === 'skip').map(x => x.amt)), t = today(), f = V.park || { name: '', amt: '' };
+  return `<section class="wrap"><h1>Maybe list</h1><p>Want something? Park it here first, then decide. The more it costs, the longer it waits.</p>
+    <p class="chip" style="background:var(--need-bg)">Dad can see this list.</p>
+    <form class="card" id="maybeForm"><label>What is it?<input type="text" id="mName" maxlength="40" autocomplete="off" value="${esc(f.name)}" required></label><label>Price in rupees<input type="number" id="mAmt" inputmode="decimal" min="1" max="500000" step="any" value="${esc(f.amt || '')}" required></label><p class="soft" id="mWait">${f.amt ? `Parked for ${plural(waitDays(f.amt), 'day')}.` : ''}</p><button class="btn" ${soon() ? 'disabled' : ''}>${soon() ? `Opens on ${shortDay(OPENS)}` : 'Park it'}</button></form>
     ${open.map(x => {
-      const left = Math.ceil((x.at + 1728e5 - Date.now()) / 36e5), ready = left <= 0, days = Math.round(x.amt / S.me.allowance * 30);
+      const on = readyOn(x), ready = on <= t, days = Math.round(x.amt / S.me.allowance * 30);
       return `<div class="card"><div class="row between"><h2>${esc(x.name)}</h2><b>${rs(x.amt)}</b></div>
       <p>${days < 1 ? 'Less than a day of your wants money.' : days <= 60 ? `That is ${plural(days, 'day')} of your wants money.` : `That is about ${Math.round(x.amt / S.me.allowance)} months of your wants money.`}</p>
-      ${ready ? '<p><b>Two days are up. Still want it?</b></p>' : `<p class="soft">Decide in ${left > 24 ? plural(Math.ceil(left / 24), 'day') : plural(left, 'hour')}, or now if you’re sure.</p>`}
-      <div class="row"><button class="btn line" data-a="skip" data-v="${x.id}">Let it go</button><button class="btn" data-a="bought" data-v="${x.id}">I bought it</button></div></div>`;
+      ${ready ? `<p><b>The wait is over. Still want it?</b></p><div class="row"><button class="btn line" data-a="skip" data-v="${esc(x.id)}">Let it go</button><button class="btn" data-a="bought" data-v="${esc(x.id)}">I bought it</button></div>`
+      : `<p><b>Parked until ${DAYS[dow(on)]} ${shortDay(on)}.</b></p><button class="btn line" data-a="skip" data-v="${esc(x.id)}">Let it go</button><button class="link" style="text-align:center" data-a="bought" data-v="${esc(x.id)}">I already bought it</button>`}</div>`;
     }).join('')}
-    ${kept ? `<div class="card" style="background:#7BD08F"><h2>${rs(kept)} let go</h2><p>Money you thought about and kept.</p></div>` : ''}</section>`;
+    ${kept ? `<div class="card" style="background:#7BD08F"><h2>${rs(kept)} let go</h2><p>Money you thought about and kept.</p></div>` : ''}
+    <div class="card"><h2>How long things wait</h2>${TIERS.map(x => `<div class="row between"><span>${x.name}</span><b>${plural(x.days, 'day')}</b></div>`).join('')}</div></section>`;
+}
+function dadParks(k) {
+  const t = today(), all = (k.parks || []).slice().sort((a, b) => a.on < b.on ? 1 : -1);
+  const open = all.filter(x => !x.end), done = all.filter(x => x.end && x.endOn >= addDays(t, -30));
+  const row = (x, says) => `<div class="row between" style="min-height:48px"><div><b>${esc(x.name)}</b><small class="soft" style="display:block;font-size:14px">${says}</small></div><b>${rs(x.amt)}</b></div>`;
+  return `<div class="card"><h2>${esc(k.name)}’s Maybe list</h2>${open.length ? open.map(x => { const on = readyOn(x); return row(x, on <= t ? 'Ready to decide' : `Parked until ${DAYS[dow(on)]} ${shortDay(on)}`); }).join('') : '<p class="soft">Nothing parked right now.</p>'}
+    ${done.length ? `<div class="day">Decided in the last 30 days</div>${done.map(x => row(x, `${x.end === 'skip' ? 'Let it go' : x.endOn < readyOn(x) ? 'Bought before the wait ended' : 'Bought after waiting'}, ${shortDay(x.endOn)}`)).join('')}` : ''}</div>`;
 }
 
 /* ---------- Dad's screen: totals only ---------- */
@@ -237,10 +257,11 @@ function dadScreen() {
   return `<section class="wrap">${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">' + esc(demoDad.me.name) + '’s view</button></div>' : ''}<div class="row between"><h1>The girls’ gardens</h1><button class="icon" data-a="settings" aria-label="Settings">${ICONS.gear}</button></div>
     <div class="seg">${S.kids.map((x, i) => `<button data-a="kid" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>
     <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Not logged yet today'}. Longest: ${k.streak.best}.</p></div>${FLAME}</div>
-    <button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>
+    ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>`}
+    ${dadParks(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span, k.allowance)}
     ${mine.length ? `<div class="card" style="gap:4px"><h2>Added by you</h2>${mine.map(e => `<div class="day">${dayName(e.d)}</div>${entryRow(e)}`).join('')}</div>` : ''}
-    <p class="soft">This screen shows totals, not ${esc(k.name)}’s single entries. The sheet behind it does hold each amount, so leaving it closed is the deal you make with her.</p></section>`;
+    <p class="soft">This screen shows totals, not ${esc(k.name)}’s single entries. She knows you can see her Maybe list. The sheet behind it does hold each amount, so leaving it closed is the deal you make with her.</p></section>`;
 }
 
 /* ---------- logging ---------- */
@@ -255,13 +276,13 @@ function drawLog() {
   const cat = c => `<button class="tint-${CATS[c].need ? 'need' : 'want'}" data-a="cat" data-v="${c}">${ICONS[c]}${CATS[c].name}</button>`;
   $('#sheet').innerHTML = `<div class="sheet">` + (f.step === 1
     ? head(dad ? `A need for ${esc(kid.name)}` : 'How much?') + `<div class="amount ${f.s ? '' : 'zero'}" aria-live="polite">₹${f.s ? esc(f.s.replace(/^\d+/, x => (+x).toLocaleString('en-IN'))) : '0'}</div>
-      <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
+      <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).filter(([v]) => v >= OPENS).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
       <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button data-a="key" data-v="${k}" ${k === 'x' ? 'aria-label="Delete digit"' : ''}>${k === 'x' ? ICONS.del : k}</button>`).join('')}</div>
       <button class="btn" data-a="step2" ${+f.s > 0 ? '' : 'disabled'}>Next</button>`
     : head(`${rs(+f.s)} on what?`) + `<label>Note (optional, stays on this phone)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
-      ${dad ? `<div class="cats">${DAD_CATS.map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid this by QR</label>
+      ${dad ? `<div class="cats">${DAD_CATS.map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid</label>
       <h3 class="need">Needs</h3><div class="cats">${['metro', 'ride', 'lunch', 'health', 'books', 'otherneed'].map(cat).join('')}</div>
-      <h3 class="want">Wants</h3><div class="cats">${['food', 'shopping', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
+      <h3 class="want">Wants</h3>${+f.s > 200 && !f.maybe ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>A want of ${rs(+f.s)} is parked for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">Park it instead</button></div>` : ''}<div class="cats">${['food', 'shopping', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
 }
 const openSheet = () => { const s = $('#sheet'); if (!s.open) s.showModal(); s.scrollTop = 0; };
 const closeAll = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -302,7 +323,7 @@ function celebrate(t) {
 /* ---------- day and settings sheets ---------- */
 function daySheet(d) {
   const list = live().filter(e => e.d === d), t = today();
-  if (d > t) return;
+  if (d > t || d < OPENS) return;
   if (!list.length && (d === t || d === addDays(t, -1))) return openLog(d);
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>${dayName(d)}</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
     ${list.length ? `<div class="card" style="gap:4px">${list.map(entryRow).join('')}</div>` : `<p>${streakOf(live(), t).rained[d] ? 'A rain day watered this one, so your streak carried on.' : 'Nothing logged. You can still add what you spent; it won’t change your streak.'}</p>`}
@@ -310,9 +331,9 @@ function daySheet(d) {
   openSheet();
 }
 function settingsSheet() {
-  const dad = S.me.role === 'dad', wait = Object.keys(S.out).length;
+  const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    ${dad ? '' : '<div class="card"><h3>What Dad sees</h3><p>His screen shows your category totals and your streak, not single entries. Amounts, dates and categories are saved in the family’s Google Sheet, which Dad owns. Your notes and Maybe list never leave this phone.</p></div>'}
+    ${dad ? '' : '<div class="card"><h3>What Dad sees</h3><p>His screen shows your category totals, your streak and your whole Maybe list, including what you decide. It doesn’t show your single entries, but their amounts, dates and categories are saved in the family’s Google Sheet, which Dad owns. Your notes never leave this phone.</p></div>'}
     <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
@@ -398,27 +419,29 @@ function draw() {
 }
 const keepNote = () => { const n = $('#note'), q = $('#qr'); if (n) V.draft.note = n.value.trim(); if (q) V.draft.qr = q.checked; };
 const ACT = {
-  tab: v => { $('#toast').hidden = true; V.tab = v; V.month = today().slice(0, 7); V.span = 'month'; draw(); scrollTo(0, 0); },
+  tab: v => { $('#toast').hidden = true; V.park = null; V.tab = v; V.month = today().slice(0, 7); V.span = 'month'; draw(); scrollTo(0, 0); },
   span: v => { V.span = v; draw(); },
   month: v => { V.month = V.span === 'year' ? mAdd(V.month, 12 * v) : mAdd(V.month, +v); if (V.month > today().slice(0, 7)) V.month = today().slice(0, 7); draw(); },
   kid: v => { V.kid = +v; draw(); },
-  log: v => openLog(v), day: v => daySheet(v),
+  log: v => soon() ? toast(`Logging starts on ${shortDay(OPENS)}.`) : openLog(v), day: v => daySheet(v),
   nothing: v => finish('none', 0, v), quick: v => finish(v.split('|')[0], +v.split('|')[1], today()),
   when: v => { V.draft.d = v; drawLog(); },
   key: k => { const f = V.draft; if (k === 'x') f.s = f.s.slice(0, -1); else if (k === '.' ? f.s && !f.s.includes('.') : !/\.\d\d$/.test(f.s) && +(f.s + k) <= 500000) f.s = f.s === '0' && k !== '.' ? k : f.s + k; drawLog(); const b = document.querySelector(`[data-a=key][data-v="${k}"]`); if (b) b.focus({ preventScroll: true }); },
   step2: () => { V.draft.step = 2; drawLog(); openSheet(); }, step1: () => { keepNote(); V.draft.step = 1; drawLog(); },
-  cat: c => { keepNote(); const f = V.draft; if (f.maybe) endMaybe(f.maybe, 'buy'); finish(c, +f.s, f.d, f.qr, f.note); },
+  cat: c => { keepNote(); const f = V.draft; if (f.maybe) endPark(f.maybe, 'buy'); finish(c, +f.s, f.d, f.qr, f.note); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
   undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { const k = S.me.role === 'dad' && S.kids.find(x => x.id === e.p); if (k) bump(k, e, 1); put(Object.assign({}, e, { del: false })); draw(); } else remove(id); } $('#toast').hidden = true; },
   settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
   pick: v => { const p = v.split('|'); S.picks[p[0]] = { k: p[1], cat: p[2], x: +p[3] }; save(); document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
-  skip: id => { endMaybe(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
-  bought: id => { const x = S.maybe.find(y => y.id === id); openLog(today(), x.amt, id, x.name); },
+  parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
+  skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
+  bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async () => { const ok = await sync(); settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (Object.keys(S.out).length) return toast('Sync first, so no entries are lost.'); closeAll(); S.code = ''; S.me = null; S.entries = {}; S.kids = []; save(); draw(); },
-  swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
+  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.kids = []; save(); draw(); },
+  swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
-const endMaybe = (id, how) => { const x = S.maybe.find(y => y.id === id); if (x) { x.end = how; save(); } };
+const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
+const endPark = (id, how) => { const x = S.parks[id]; if (x) putPark(Object.assign({}, x, { end: how, endOn: today() })); };
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]');
   if (b && !b.disabled) ACT[b.dataset.a](b.dataset.v);
@@ -429,11 +452,16 @@ document.addEventListener('keydown', ev => {
   else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('g[data-a]')) { ev.preventDefault(); ACT.day(ev.target.dataset.v); }
   else if ($('#sheet').open && V.draft && V.draft.step === 1 && $('.keys') && /^[\d.]$|^Backspace$/.test(ev.key)) ACT.key(ev.key === 'Backspace' ? 'x' : ev.key);
 });
+document.addEventListener('input', ev => {
+  if (ev.target.id === 'mAmt') { const n = +ev.target.value; $('#mWait').textContent = n > 0 ? `Parked for ${plural(waitDays(n), 'day')}.` : ''; }
+});
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
   if (ev.target.id === 'maybeForm') {
-    S.maybe.unshift({ id: newId(), name: $('#mName').value.trim(), amt: +$('#mAmt').value, at: Date.now(), on: today() });
-    save(); draw(); toast('Parked for two days.');
+    if (soon()) return toast(`Parking starts on ${shortDay(OPENS)}.`);
+    const x = { id: newId(), p: S.me.id, name: $('#mName').value.trim(), amt: +$('#mAmt').value, on: today(), end: '', endOn: '' };
+    if (!x.name || !(x.amt > 0 && x.amt <= 500000)) return;
+    V.park = null; putPark(x); draw(); toast(`Parked for ${plural(waitDays(x.amt), 'day')}. Dad can see it too.`);
   } else if (ev.target.id === 'join') {
     const btn = ev.target.querySelector('button'); btn.disabled = true; $('#joinErr').textContent = 'Checking…';
     S.code = $('#code').value.trim().toUpperCase();
