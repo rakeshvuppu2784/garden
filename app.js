@@ -254,7 +254,7 @@ function maybeScreen() {
     ${kept ? `<div class="card" style="background:#7BD08F"><h2>${rs(kept)} let go</h2><p>Money you thought about and kept.</p></div>` : ''}
     <div class="card"><h2>How long things wait</h2>${TIERS.map(x => `<div class="row between"><span>${x.name}</span><b>${plural(x.days, 'day')}</b></div>`).join('')}</div></section>`;
 }
-const says = r => [r.label, r.yearly ? `${rs(r.amt)} a year` : '', r.to ? `until ${mName(r.to)} ${r.to.slice(0, 4)}` : ''].filter(Boolean).join(', ');
+const says = r => [r.label, r.yearly ? `${rs(r.amt)} a year` : '', r.next ? `then ${rs(perMonth(r.next))} a month from ${mName(r.next.from)} ${r.next.from.slice(0, 4)}` : r.to ? `until ${mName(r.to)} ${r.to.slice(0, 4)}` : ''].filter(Boolean).join(', ');
 function dadRegular(k) {
   const list = k.regular || [], total = sum(list.map(perMonth));
   return `<div class="card" style="gap:6px"><div class="row between"><h2>Regular costs</h2>${list.length ? `<span class="soft">${rs(total)} a month</span>` : ''}</div>
@@ -268,14 +268,14 @@ function openRegular(c, yearly) {
   $('#sheet').innerHTML = `<form class="sheet" id="regForm"><div class="row between"><h2>${CATS[c].name} for ${esc(k.name)}</h2><button type="button" class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
     <div class="seg"><button type="button" data-a="regper" data-v="" aria-pressed="${!y}">Each month</button><button type="button" data-a="regper" data-v="y" aria-pressed="${y}">Each year</button></div>
     <label>${y ? 'Yearly amount in rupees' : 'Monthly amount in rupees'}<input type="number" id="regAmt" inputmode="decimal" min="1" max="2000000" step="any" value="${esc(typed)}" required></label>
-    <p class="soft" id="regSays"></p>
+    <p class="soft" id="regSays"></p>${r && r.next ? `<p class="soft">This changes the rate until ${mName(r.to)}. ${rs(perMonth(r.next))} a month still starts in ${mName(r.next.from)} ${r.next.from.slice(0, 4)}.</p>` : ''}
     <button class="btn">Save</button>${r ? '<button type="button" class="btn line" data-a="regstop">Stop after this month</button>' : ''}</form>`;
   regSays(); openSheet();
 }
 const regSays = () => { const n = +$('#regAmt').value; $('#regSays').textContent = n > 0 ? `${rs(perMonth({ amt: n, yearly: V.reg.yearly }))} is added on the 1st of each month.` : ''; };
 function setRegular(amt) {
   const k = S.kids[V.kid] || S.kids[0], c = V.reg.cat, old = (k.regular || []).find(x => x.cat === c), m = today().slice(0, 7), r = { p: k.id, cat: c, amt, yearly: V.reg.yearly };
-  k.regular = (k.regular || []).filter(x => x.cat !== c).concat(Object.assign({}, old, amt ? r : { to: m < OPENS.slice(0, 7) ? OPENS.slice(0, 7) : m }));
+  k.regular = (k.regular || []).filter(x => x.cat !== c).concat(Object.assign({}, old, amt ? r : { to: m < OPENS.slice(0, 7) ? OPENS.slice(0, 7) : m, next: undefined }));
   if (c === 'cab') k.cab = true;
   const now = Object.values(S.entries).find(e => e.id === `auto-${k.id}-${c}-${today().slice(0, 7)}` && !e.del);
   if (now && amt) { now.amt = perMonth(r); recount(); }
