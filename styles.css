@@ -118,6 +118,9 @@ input[type=text],input[type=number]{height:50px;border:2px solid var(--line);bor
 .play.c-otherneed .p,.play.c-otherwant .p{animation-name:a-spin}@keyframes a-spin{50%{transform:rotate(90deg) scale(1.250)}to{transform:rotate(180deg)}}
 .play.c-otherwant .p{animation-name:a-star}@keyframes a-star{50%{transform:rotate(36deg) scale(1.350)}to{transform:rotate(72deg)}}
 .play.c-fees .p{animation-name:a-toss}@keyframes a-toss{45%{transform:translateY(-9px) rotate(-22deg)}}
+.play.c-recharge .p{animation-name:a-zap}@keyframes a-zap{20%,60%{opacity:.1}40%,80%{opacity:1;transform:scale(1.350)}}
+.play.c-cab .p{animation-name:a-train}
+.play.c-allen .p{animation-name:a-draw;stroke-dasharray:16}@keyframes a-draw{from{stroke-dashoffset:16}}
 .play.c-food .p{animation-name:a-shake}.play.c-food .q{animation-name:a-sip}@keyframes a-shake{25%{transform:rotate(-7deg)}65%{transform:rotate(7deg)}}@keyframes a-sip{40%{transform:translateY(-3px)}70%{transform:translateY(2px)}}
 .play.c-shopping .p{animation-name:a-swing;transform-origin:top}@keyframes a-swing{25%{transform:rotate(16deg)}65%{transform:rotate(-12deg)}}
 .play.c-cosmetics .p{animation-name:a-lipstick;transform-origin:bottom}@keyframes a-lipstick{from{transform:scaleY(.15)}65%{transform:scaleY(1.180)}}
