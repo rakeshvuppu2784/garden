@@ -9,7 +9,7 @@ var CATS = {
   stationery:{ name: 'Stationery', need: true },
   health:    { name: 'Medicines', need: true },
   books:     { name: 'JEE Books', need: true },
-  otherneed: { name: 'Other need', need: true },
+  otherneed: { name: 'Other essential', need: true },
   recharge:  { name: 'Phone Recharge', need: true },
   cab:       { name: 'Zero Cabs', need: true },
   fees:      { name: 'School Fees', need: true },
@@ -20,7 +20,7 @@ var CATS = {
   dresses:   { name: 'Dresses', need: false },
   fun:       { name: 'Fun', need: false },
   gifts:     { name: 'Gifts', need: false },
-  otherwant: { name: 'Other want', need: false },
+  otherwant: { name: 'Other indulgence', need: false },
   none:      { name: 'Nothing spent', need: true }
 };
 
