@@ -10,7 +10,7 @@ var CATS = {
   health:    { name: 'Medicines', need: true },
   books:     { name: 'JEE Books', need: true },
   otherneed: { name: 'Other essential', need: true },
-  recharge:  { name: 'Phone Recharge', need: true },
+  recharge:  { name: 'Jio 5G Recharge', need: true },
   cab:       { name: 'Zero Cabs', need: true },
   fees:      { name: 'School Fees', need: true },
   allen:     { name: 'Allen Fees', need: true },
