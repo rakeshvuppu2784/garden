@@ -80,7 +80,7 @@ function gardenArt({ days, best, next, sky, fresh, pets, buddy, still }) {
       : `<g class="${d.fresh ? 'bloom' : ''}">${marks[d.kind].art}</g>`;
     return `<g ${at} role="button" tabindex="0" data-a="day" data-v="${d.n}" aria-label="${d.label}"><rect x="-23" y="-34" width="46" height="36" fill="transparent"/>${art}</g>`;
   }).join('');
-  return `<svg viewBox="0 0 390 520" class="garden" role="group" aria-label="Your ${pets ? 'Pet Zoo' : 'garden'} this month">
+  return `<svg viewBox="0 0 390 520" class="garden" role="group" aria-label="Your ${pets ? 'Kennel Club' : 'garden'} this month">
     ${orb}
     <path d="M0 262C70 215 140 226 205 254C270 286 330 240 390 232V520H0Z" fill="${sky.hill[0]}"/>
     <path d="M0 306C90 276 180 306 250 296C310 288 350 280 390 286V520H0Z" fill="${sky.hill[1]}"/>
@@ -131,7 +131,7 @@ const ICONS = {
 
 const FLAME = '<svg viewBox="0 0 120 140" class="flame" aria-hidden="true"><path d="M62 4C70 34 108 48 108 90C108 118 87 136 60 136C33 136 12 118 12 90C12 68 25 58 32 40C40 48 44 54 45 62C56 48 62 28 62 4Z" fill="#FF8A3D"/><path d="M62 62C66 80 86 86 86 106C86 122 75 131 60 131C45 131 34 122 34 107C34 94 42 88 46 78C51 82 53 86 54 90C60 82 62 74 62 62Z" fill="#FFD84D"/></svg>';
 
-/* ---------- the Pet Zoo: the same rules, drawn with dogs and cats ---------- */
+/* ---------- the Kennel Club: the same rules, drawn with dogs and cats ---------- */
 const PETS = [
   { days: 3,   en: 'Dachshund',       de: 'Dackel',          ears: 'flop',  fur: '#B5652F', lit: '#E3A15F', ear: '#7E411B', collar: '#3D5BF0' },
   { days: 7,   en: 'Tabby cat',       de: 'Tigerkatze',      cat: 1,        fur: '#A9A3AE', lit: '#F1EEF3', ear: '#A9A3AE', mark: 'stripes', dark: '#6C6675', collar: '#F0508C' },
@@ -213,18 +213,18 @@ const LOOKS = {
     things: TREES, marks: FLOWERS, tabs: [['garden', 'Garden', 'garden'], ['trees', 'Trees', 'trees']],
     title: n => `${n}’s garden`, opens: 'Your garden opens', ready: 'Your garden is ready', first: 'grows your first tree', next: 'Next tree', stay: 'Trees you grow stay for good.', all: 'Your trees',
     off: 'rain day', covers: 'waters', covered: 'A rain day watered this one', offLabel: 'watered by a rain day', grew: 'Your garden grew.', praise: 'Done. Nicely grown.', keep: 'it’s yours to keep', take: 'Plant it',
-    w: { list: 'Maybe list', tab: 'Maybe', listSays: 'Want something? Park it here first, then decide. The more it costs, the longer it waits.', park: 'Park it', instead: 'Park it instead', held: 'Parked', isHeld: 'is parked', starts: d => `Parking starts on ${d}.`, off: 'let go', sav: 'savings', Sav: 'Savings', use: 'use my savings', would: x => `If you stopped here, your savings would be ${x} next month.`,
+    w: { list: 'Maybe list', tab: 'Maybe', listSays: 'Want something? Park it here first, then decide. The more it costs, the longer it waits.', park: 'Park it', instead: 'Park it instead', held: 'Parked', isHeld: 'is parked', starts: d => `Parking starts on ${d}.`, off: 'let go', sav: 'savings', Sav: 'Savings', would: x => `If you stopped here, your savings would be ${x} next month.`,
       money: 'Where it goes', week: 'This week’s challenge', think: ['Think over one thing before buying it', 'Add it to your Maybe list.'], bell: 'Want a nudge at 8:30 pm?', bellName: '8:30 pm reminder', bellOn: 'Your 8:30 pm nudge is on', badges: ['Glad I did', 'Sorter', 'Slept on it', 'Money left over', 'Let it go', 'Looked back'], pick: m => `Pick one thing for ${m}`,
       hello: n => `Welcome, ${n}`, tPark: 'Want something? Park it', tMoney: 'See where it goes', tBack: 'Look back each month' },
     month: m => `Your ${m} garden`, each: 'One daisy for each.', mark: 'flowers', badge: ['First seed', 'Full bloom'], welcome: 'This garden is yours. Log your spending each day and something grows.', streak: 'Keep the streak, grow trees', streakSays: 'Three days in a row grows your first. Rain days cover the odd day you miss.'
   },
   pets: {
-    things: PETS, marks: TREATS, tabs: [['garden', 'Zoo', 'paw'], ['trees', 'Pets', 'pets']],
-    title: n => `${n}’s Pet Zoo`, opens: 'Your Pet Zoo opens', ready: 'Your Pet Zoo is ready', first: 'brings your first pet home', next: 'Next pet', stay: 'Pets you bring home stay for good.', all: 'Your pets',
+    things: PETS, marks: TREATS, tabs: [['garden', 'Club', 'paw'], ['trees', 'Pets', 'pets']],
+    title: n => `${n}’s Kennel Club`, opens: 'Your Kennel Club opens', ready: 'Your Kennel Club is ready', first: 'brings your first pet home', next: 'Next pet', stay: 'Pets you bring home stay for good.', all: 'Your pets',
     off: 'nap day', covers: 'covers', covered: 'A nap day covered this one', offLabel: 'covered by a nap day', grew: 'Your pets got a treat.', praise: 'Done. Treats all round.', keep: 'now this one lives with you', take: 'Bring it home',
-    w: { list: 'Leash list', tab: 'Leash', listSays: 'Want something? Put it on the leash first, then decide. The more it costs, the longer it waits.', park: 'Leash it', instead: 'Leash it instead', held: 'On the leash', isHeld: 'goes on the leash', starts: d => `The leash is ready on ${d}.`, off: 'let off the leash', sav: 'treat jar', Sav: 'Treat jar', use: 'use my treat jar', would: x => `If you stopped here, your treat jar would hold ${x} next month.`,
+    w: { list: 'Leash list', tab: 'Leash', listSays: 'Want something? Put it on the leash first, then decide. The more it costs, the longer it waits.', park: 'Leash it', instead: 'Leash it instead', held: 'On the leash', isHeld: 'goes on the leash', starts: d => `The leash is ready on ${d}.`, off: 'let off the leash', sav: 'treat jar', Sav: 'Treat jar', would: x => `If you stopped here, your treat jar would hold ${x} next month.`,
       money: 'The money trail', week: 'This week’s trick', think: ['Put one thing on the leash before buying it', 'Add it to your Leash list.'], bell: 'Ring the dinner bell at 8:30 pm?', bellName: 'Dinner bell at 8:30 pm', bellOn: 'Your 8:30 pm dinner bell is on', badges: ['Good taste', 'Sharp nose', 'Good sit', 'Treats saved', 'Off the leash', 'Did the rounds'], pick: m => `Teach one new trick in ${m}`,
-      hello: n => `Welcome, Zookeeper ${n}`, tPark: 'Want something? Leash it', tMoney: 'Follow the money trail', tBack: 'Do the rounds each month' },
-    month: m => `Your ${m} at the zoo`, each: 'One bone for each.', mark: 'treats', badge: ['First paw print', 'Full house'], welcome: 'This Pet Zoo is yours. Log your spending each day and your pets get a treat.', streak: 'Keep the streak, bring pets home', streakSays: 'Three days in a row brings your first. Nap days cover the odd day you miss.'
+      hello: n => `Welcome, Pet Parent ${n}`, tPark: 'Want something? Leash it', tMoney: 'Follow the money trail', tBack: 'Do the rounds each month' },
+    month: m => `Your ${m} at the club`, each: 'One bone for each.', mark: 'treats', badge: ['First paw print', 'Full house'], welcome: 'This Kennel Club is yours. Log your spending each day and your pets get a treat.', streak: 'Keep the streak, bring pets home', streakSays: 'Three days in a row brings your first. Nap days cover the odd day you miss.'
   }
 };

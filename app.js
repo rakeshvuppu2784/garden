@@ -96,9 +96,9 @@ const treeName = t => S.me && S.me.german ? t.de : t.en;
 function put(e) {
   e.v = Date.now(); S.entries[e.id] = e; S.out[e.id] = e.v; save(); sync();
 }
-function log(cat, amt, d, qr, note, pot) {
+function log(cat, amt, d, note, pot) {
   const before = streakOf(Object.values(S.entries), today()).best;
-  const e = { id: newId(), p: S.me.id, d, amt, cat, by: S.me.role === 'dad' ? 'dad' : 'self', qr: !!qr, c: today(), del: false, note: note || '', pot: !!pot && !CATS[cat].need };
+  const e = { id: newId(), p: S.me.id, d, amt, cat, by: S.me.role === 'dad' ? 'dad' : 'self', c: today(), del: false, note: note || '', pot: !!pot && !CATS[cat].need };
   const none = cat !== 'none' && live().find(x => x.d === d && x.cat === 'none' && x.by === 'self');
   if (none) put(Object.assign({}, none, { del: true }));
   V.gaveWay = none ? { id: e.id, none } : null;
@@ -316,7 +316,7 @@ function gardenScreen() {
   const quick = quickPicks(), autos = inMonth(m).filter(e => e.by === 'auto');
   return `<section class="scene" style="background:${sky.sky};color:${sky.ink}">
     ${gardenArt({ days: bed(m), best: st.best, next, sky, fresh: V.freshTree, pets: L === LOOKS.pets, buddy: buddyNow() })}
-    <header><div><h1>${esc(L.title(S.me.name))}</h1><div class="streak">${FLAME}<span>${st.cur ? `${plural(st.cur, 'day')} in a row` : soon() ? `Opens on ${shortDay(OPENS)}` : age ? `${plural(age, 'day')} logged so far. Welcome back` : 'Log your first day'}</span></div></div>
+    <header><div><h1>${esc(L.title(S.me.name))}</h1><div class="streak">${FLAME}<span>${st.cur ? `${plural(st.cur, 'day')} in a row` : soon() ? `Opens on ${shortDay(OPENS)}` : age ? `${plural(age, 'day')} logged. Welcome back` : 'Log your first day'}</span></div></div>
     ${S.me.role === 'dad' ? '' : `<button class="icon" data-a="settings" aria-label="Settings" style="margin-top:-6px;margin-right:-10px">${ICONS.gear}</button>`}</header></section>
   <section class="panel">
     ${CFG.DEMO && !asIf ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">See Dad’s view</button></div>' : ''}
@@ -339,12 +339,12 @@ function gardenScreen() {
 }
 function quickPicks() {
   const from = addDays(today(), -30), n = {};
-  live().filter(e => e.by === 'self' && e.amt > 0 && e.d >= from && !e.qr && !e.back).forEach(e => { const k = e.cat + '|' + e.amt; n[k] = (n[k] || 0) + 1; });
+  live().filter(e => e.by === 'self' && e.amt > 0 && e.d >= from && !e.back).forEach(e => { const k = e.cat + '|' + e.amt; n[k] = (n[k] || 0) + 1; });
   return Object.entries(n).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => ({ cat: k.split('|')[0], amt: +k.split('|')[1] }));
 }
 function entryRow(e) {
   const k = CATS[e.cat].need ? 'need' : 'want', dad = S.me.role === 'dad', note = e.note;
-  const tag = e.by === 'auto' ? 'Added automatically' : e.by === 'dad' ? (dad ? 'Added by you' : 'Added by Dad') : e.qr ? (dad ? 'You paid' : 'Dad paid') : '', back = [e.back ? `${rs(e.back)} paid back` : '', e.pot ? `From ${W().sav}` : ''].filter(Boolean).join(', ');
+  const tag = e.by === 'auto' ? 'Added automatically' : e.by === 'dad' ? (dad ? 'Added by you' : 'Added by Dad') : '', back = [e.back ? `${rs(e.back)} paid back` : '', e.pot ? `From ${W().sav}` : ''].filter(Boolean).join(', ');
   return `<div class="entry"><span class="icon tint-${k}">${ICONS[e.cat] || ICONS.garden}</span><div>${CATS[e.cat].name}${note || tag || back ? `<small>${esc((e.by === 'auto' ? [tag, note] : [note, tag, back]).filter(Boolean).join(', '))}</small>` : ''}</div>${e.amt || e.back ? `<b>${rs(e.amt)}</b>` : ''}${e.by !== (dad ? 'dad' : 'self') ? '' : e.cat === 'none' ? `<button class="icon" data-a="del" data-v="${esc(e.id)}" aria-label="Delete Nothing spent">${ICONS.close}</button>` : `<button class="icon" data-a="edit" data-v="${esc(e.id)}" aria-label="Edit ${CATS[e.cat].name} ${rs(e.amt)}">${ICONS.edit}</button>`}</div>`;
 }
 function moneyScreen() {
@@ -461,17 +461,16 @@ const DAD_CATS = ['health', 'books', 'allen', 'toiletries', 'stationery', 'lunch
 // Whoever has a monthly cab sees it in place of the metro.
 const travel = who => c => c === 'metro' && who.cab ? 'cab' : c;
 function openLog(d, amt, maybe, name) {
-  V.draft = { d: d || today(), s: amt ? String(amt) : '', step: 1, qr: false, maybe: maybe || null, note: name || '' };
+  V.draft = { d: d || today(), s: amt ? String(amt) : '', step: 1, maybe: maybe || null, note: name || '' };
   drawLog(); openSheet();
 }
 function openEdit(id) {
   const e = S.entries[id]; if (!e) return;
-  V.draft = { d: e.d, s: String(e.amt + (e.back || 0)), step: 1, qr: e.qr, maybe: null, note: e.note || '', edit: id, cat: e.cat, back: e.back || '', pot: !!e.pot };
+  V.draft = { d: e.d, s: String(e.amt + (e.back || 0)), step: 1, maybe: null, note: e.note || '', edit: id, cat: e.cat, back: e.back || '', pot: !!e.pot };
   drawLog(); openSheet();
 }
 const drawLog = () => { $('#sheet').innerHTML = logHtml(); };
 // Savings she could use now, counting back in the entry she is editing.
-const potOf = f => { const e = f.edit && S.entries[f.edit]; return S.me.role === 'dad' ? 0 : myMoney().pot + (e && e.pot ? e.amt : 0); };
 function logHtml() {
   const f = V.draft, dad = S.me.role === 'dad', kid = dad && (S.kids[V.kid] || S.kids[0]), y = addDays(today(), -1);
   const head = t => `<div class="row between"><button class="icon" data-a="${f.step === 2 ? 'step1' : 'close'}" aria-label="${f.step === 2 ? 'Back' : 'Close'}">${f.step === 2 ? ICONS.back : ICONS.close}</button><h2>${t}</h2><span class="icon"></span></div>`;
@@ -483,7 +482,7 @@ function logHtml() {
       <button class="btn" data-a="step2" ${+f.s > 0 ? '' : 'disabled'}>Next</button>${f.edit ? `<button class="btn line" data-a="del" data-v="${esc(f.edit)}">Delete this entry</button>` : ''}`
     : head(`${rs(+f.s)} on what?`) + `<label>Note (optional)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
       ${f.edit ? `<label>Friends paid me back (rupees)<input type="number" id="back" inputmode="decimal" min="0" max="${+f.s}" step="any" value="${esc(f.back)}"></label><p id="backErr" role="alert" hidden>That’s more than you spent.</p><button class="btn" data-a="cat" data-v="${f.cat}">Save changes</button>` : ''}
-      ${dad ? `<div class="cats">${DAD_CATS.map(travel(kid)).map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid</label>${potOf(f) > 0 ? `<label class="check"><input type="checkbox" id="pot" ${f.pot ? 'checked' : ''}>For an extra, ${W().use} (${rs(potOf(f))})</label>` : ''}
+      ${dad ? `<div class="cats">${DAD_CATS.map(travel(kid)).map(cat).join('')}</div>` : `
       <h3 class="need">Essentials</h3><div class="cats">${['metro', 'ride', 'lunch', 'toiletries', 'stationery', 'health', 'books', 'otherneed'].map(travel(S.me)).map(cat).join('')}</div>
       <h3 class="want">Extras</h3>${+f.s > 200 && !f.maybe && !f.edit ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>An extra of ${rs(+f.s)} ${W().isHeld} for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">${W().instead}</button></div>` : ''}<div class="cats">${['food', 'shopping', 'cosmetics', 'dresses', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
 }
@@ -496,11 +495,11 @@ function toast(text, undo) {
   t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo" data-v="${esc(undo)}">Undo</button>` : ''}`;
   t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
-function finish(cat, amt, d, qr, note, pot) {
+function finish(cat, amt, d, note, pot) {
   const dad = S.me.role === 'dad';
   if (dad) return finishDad(cat, amt, d, note);
   const first = !streakOf(Object.values(S.entries), today()).done[d];
-  const r = log(cat, amt, d, qr, note, pot);
+  const r = log(cat, amt, d, note, pot);
   V.tab = 'garden'; closeAll(); draw(); scrollTo(0, 0);
   if (S.buddy && look() === LOOKS.pets) trick(buddyEl(), kindOf(S.buddy), S.buddy.n, true); // logging is dinner
   if (r.tree) celebrate(r.tree);
@@ -531,13 +530,13 @@ function askBasics() {
 function saveEdit(cat) {
   const f = V.draft, old = S.entries[f.edit], back = Math.max(0, +f.back || 0);
   if (back > +f.s) { $('#backErr').hidden = false; return; }
-  const now = Object.assign({}, old, { amt: Math.round((+f.s - back) * 100) / 100, back, cat, qr: f.qr, note: f.note, pot: !!f.pot && !CATS[cat].need });
+  const now = Object.assign({}, old, { amt: Math.round((+f.s - back) * 100) / 100, back, cat, note: f.note, pot: !!f.pot && !CATS[cat].need });
   if (f.d === old.d) put(now);
   else { put(Object.assign({}, old, { del: true })); put(Object.assign(now, { id: newId(), d: f.d, c: today() })); }
   recount(); V.month = f.d.slice(0, 7); closeAll(); draw(); toast('Changes saved.');
 }
 function finishDad(cat, amt, d, note) {
-  const k = S.kids[V.kid] || S.kids[0], e = { id: newId(), p: k.id, d, amt, cat, by: 'dad', qr: false, c: today(), del: false, note: note || '' };
+  const k = S.kids[V.kid] || S.kids[0], e = { id: newId(), p: k.id, d, amt, cat, by: 'dad', c: today(), del: false, note: note || '' };
   put(e); recount(); V.month = d.slice(0, 7); closeAll(); draw();
   toast(`${CATS[cat].name} ${rs(amt)} added for ${k.name}.`, e.id);
 }
@@ -646,7 +645,7 @@ function reelBy(n) {
 // A made-up month, so the pictures in the tour show a garden that is already growing.
 function sampleMonth(p) {
   const E = {}; let n = 0;
-  const add = (d, cat, amt, by, note) => { const id = 'tour' + (++n); E[id] = { id, p, d, c: d, cat, amt, by: by || 'self', qr: false, del: false, note: note || '', v: n }; };
+  const add = (d, cat, amt, by, note) => { const id = 'tour' + (++n); E[id] = { id, p, d, c: d, cat, amt, by: by || 'self', del: false, note: note || '', v: n }; };
   add('2027-02-01', 'recharge', 260, 'auto');
   add('2027-01-20', 'shopping', 1360, 'sample'); // so the picture has some savings in it
   for (let i = 1; i <= 24; i++) {
@@ -667,7 +666,7 @@ function openTour() {
   try {
     asIf = '2027-02-24';
     S = { code: '', me, entries: sampleMonth(me.id), out: {}, parks: { a: park('a', 'Headphones', 1499, '2027-02-22'), b: park('b', 'Phone case', 450, '2027-02-18', 'skip') }, outParks: {}, picks: {}, seen: ['2027-01'], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, buddy: S.buddy || { k: 'gold', n: 'Biscuit' }, goal: { n: 'Headphones', amt: 1499, per: 500 } };
-    V = { tab: 'garden', month: '2027-02', span: 'month', kid: 0, draft: { d: asIf, s: '180', step: 2, qr: false, note: 'With friends', back: '' } };
+    V = { tab: 'garden', month: '2027-02', span: 'month', kid: 0, draft: { d: asIf, s: '180', step: 2, note: 'With friends', back: '' } };
     shots.garden = shot(gardenScreen(), 0, 'garden');
     shots.log = shot(logHtml(), 0);
     shots.pocket = shot(`<section class="wrap">${pocketCard(myMoney())}${goalCard(myMoney(), S.goal)}${savingsCard(myMoney())}</section>`, 0, 'garden');
@@ -679,7 +678,7 @@ function openTour() {
   } finally { asIf = null; S = real; V = seen; }
   const s = [
     ['#BDE4FF', `<h2>${L.w.hello(esc(me.name))}</h2><p>${L.welcome}</p>${shots.garden}`, 'tour'],
-    ['#FFD84D', `<h2>Log it in seconds</h2><p>Type the amount, then tap what it was for. If Dad paid, tick that. Spent nothing? That counts too.</p>${shots.log}`, 'tour'],
+    ['#FFD84D', `<h2>Log it in seconds</h2><p>Type the amount, then tap what it was for. Spent nothing? That counts too.</p>${shots.log}`, 'tour'],
     ['#BFE8D8', `<h2>${rs(me.allowance)} on the 1st of every month</h2><p>That’s your pocket money for extras. Whatever you don’t spend moves to your ${L.w.sav}, and it’s yours to use as you like.</p>${shots.pocket}`, 'tour'],
     ['#FFE27A', `<h2>Why save some?</h2><p>Small amounts add up. Here’s a year of putting some aside each month.</p><div class="week" style="grid-template-columns:repeat(3,1fr);gap:12px;font-size:14px">${[300, 500, 1000].map(n => `<div>${rs(n * 12)}<i style="height:${n / 1000 * 140}px;background:#1E6B5C;border-radius:12px 12px 0 0"></i>${rs(n)} a month</div>`).join('')}</div>
       <p><b>Bigger things.</b> Choose a goal and the app shows when you could have it.</p><p><b>Your call.</b> It’s your money, so you choose what it’s for.</p><p><b>Ready for surprises.</b> You already have something put by when one comes up.</p>`],
@@ -704,7 +703,7 @@ function joinScreen() {
   const ready = !!CFG.API, pets = look() === LOOKS.pets;
   return `<div class="join"><form id="join"><h1 style="font-size:40px">${pets ? 'Your pets are waiting to meet you' : 'Grow something by keeping track'}</h1><p>${ready ? 'Type the code Dad gave you. You only do this once.' : 'Setup isn’t finished: add the sheet’s address to config.js.'}</p>
     <label>Your code<input type="text" id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX" required ${ready ? '' : 'disabled'}></label>
-    <p id="joinErr" role="alert"></p><button class="btn" ${ready ? '' : 'disabled'}>${pets ? 'Open my Pet Zoo' : 'Start my garden'}</button></form>
+    <p id="joinErr" role="alert"></p><button class="btn" ${ready ? '' : 'disabled'}>${pets ? 'Open my Kennel Club' : 'Start my garden'}</button></form>
     <svg viewBox="0 0 390 230" aria-hidden="true"><path d="M0 90C90 50 180 90 250 78C310 68 350 60 390 66V230H0Z" fill="#5FBB7C"/><path d="M0 150C80 130 200 160 390 134V230H0Z" fill="#3FA463"/><g transform="translate(80 128)">${treeArt(look().things[1])}</g><g transform="translate(300 118) scale(.9)">${treeArt(look().things[pets ? 0 : 8])}</g>${['food', 'quiet', 'shopping', 'fun', 'quiet', 'food', 'gifts'].map((f, i) => `<g transform="translate(${34 + i * 54} ${196 - i % 2 * 12}) scale(1.200)">${look().marks[f].art}</g>`).join('')}</svg></div>`;
 }
 
@@ -716,7 +715,7 @@ function draw() {
   if (S.me.role === 'dad') { app.innerHTML = dadScreen(); return; }
   app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: treesScreen, maybe: maybeScreen }[V.tab]() + navBar(V.tab);
 }
-const keepNote = () => { const n = $('#note'), q = $('#qr'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); if (q) V.draft.qr = q.checked; const s = $('#pot'); if (s) V.draft.pot = s.checked; };
+const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
   tab: v => { $('#toast').hidden = true; V.park = null; V.tab = v; V.month = today().slice(0, 7); V.span = 'month'; draw(); scrollTo(0, 0); },
   span: v => { V.span = v; draw(); },
@@ -730,7 +729,7 @@ const ACT = {
   edit: openEdit,
   both: () => { keepNote(); V.draft.s = ''; V.draft.step = 1; drawLog(); openSheet(); toast('Log the basics first, then the treat.'); },
   same: () => { closeAll(); toast('Not added twice.'); },
-  cat: c => { keepNote(); const f = V.draft; if (f.edit) return c === 'toiletries' && needsCheck(f) ? askBasics() : saveEdit(c); if (c === 'toiletries' && needsCheck(f)) return askBasics(); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); if (f.goal) { S.goal = null; keepState(); } finish(c, +f.s, f.d, f.qr, f.note, f.pot); },
+  cat: c => { keepNote(); const f = V.draft; if (f.edit) return c === 'toiletries' && needsCheck(f) ? askBasics() : saveEdit(c); if (c === 'toiletries' && needsCheck(f)) return askBasics(); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); if (f.goal) { S.goal = null; keepState(); } finish(c, +f.s, f.d, f.note, f.pot); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
   undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
