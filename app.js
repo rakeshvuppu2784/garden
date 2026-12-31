@@ -23,7 +23,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [] };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -111,9 +111,9 @@ async function sync() {
   if (CFG.DEMO || !S.code || !CFG.API) return;
   if (busy) { again = true; return; }
   busy = true;
-  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg);
+  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge;
   try {
-    const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks } : null, regular: Object.values(sentReg) }) });
+    const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks } : null, regular: Object.values(sentReg), nudge: sentNudge }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'server');
     Object.keys(sent).forEach(id => { if (S.out[id] === sent[id]) delete S.out[id]; });
@@ -126,11 +126,16 @@ async function sync() {
     Object.keys(S.outParks).forEach(id => { if (S.parks[id]) parks[id] = S.parks[id]; });
     S.parks = parks;
     if (S.outState === sentState) { S.outState = 0; if (j.state) { S.seen = j.state.seen; S.picks = j.state.picks; } }
-    S.entries = next; S.me = j.me; S.regular = j.regular || [];
+    S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null;
+    if (sentNudge !== null && S.outNudge === sentNudge) S.outNudge = null;
     Object.keys(sentReg).forEach(k => { if (S.outReg[k] === sentReg[k]) delete S.outReg[k]; });
     if (!Object.keys(S.outReg).length) S.kids = j.kids || []; V.err = '';
     save();
     if (!$('dialog[open]') && !(V.tab === 'maybe' && $('#mName') && ($('#mName').value || $('#mAmt').value))) draw();
+    if (sentNudge !== null && S.nudge) {
+      if ($('#nudge')) settingsSheet();
+      toast(!sentNudge ? 'Reminder off.' : S.nudge.sent ? 'Reminder on. One is on its way now, so you can see it works.' : 'Saved, but the test reminder didn’t go through. Turn it off and on again.');
+    }
     return true;
   } catch (e) {
     V.err = e.message === 'code' ? 'code' : 'offline';
@@ -140,6 +145,33 @@ async function sync() {
     if (again) { again = false; sync(); }
   }
 }
+
+/* ---------- the evening reminder ---------- */
+const canNudge = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const nudgeIsOn = () => !!(S.nudge && S.nudge.on) && V.sub !== null; // V.sub is null once we know this phone has none
+const nudgeWait = () => S.outNudge !== null;
+const keyBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function nudgeOn() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') { if ($('#nudge')) settingsSheet(); else draw(); return toast('Notifications are off for this app. You can change that in Settings on your iPhone.'); }
+    const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe();
+    V.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(S.nudge.key) });
+    S.outNudge = V.sub.endpoint; save();
+    if (await sync() === false) toast('You’re offline. The reminder switches on once you’re back.');
+  } catch (e) { toast('That didn’t work. Close the app, open it again and retry.'); }
+}
+async function nudgeOff(quiet) {
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
+  V.sub = null;
+  if (!quiet) { S.outNudge = ''; save(); sync(); }
+}
+function nudgeCard() {
+  if (!S.nudge) return '';
+  const blocked = canNudge && Notification.permission === 'denied';
+  return `<div class="card" id="nudge"><h3>8:30 pm reminder</h3><p>${!canNudge ? 'Open the app from its Home Screen icon to turn this on.' : blocked ? 'Notifications are off for this app. On your iPhone, open Settings, then Notifications, then Garden.' : nudgeWait() ? 'Saving your choice.' : nudgeIsOn() ? 'On. You only get it if you haven’t logged that day.' : 'Off. Get a nudge around 8:30 pm if you haven’t logged that day.'}</p>${!canNudge || blocked || nudgeWait() ? '' : nudgeIsOn() ? '<button class="btn line" data-a="nudgeoff">Turn off</button>' : '<button class="btn" data-a="nudgeon">Turn on</button>'}</div>`;
+}
+const nudgeOffer = () => !S.nudge || !canNudge || S.nudgeNo || nudgeIsOn() || nudgeWait() || Notification.permission === 'denied' ? '' : `<div class="card"><h3>Want a nudge at 8:30 pm?</h3><p class="soft">Only on days you haven’t logged yet.</p><div class="row between"><button class="btn" data-a="nudgeon" style="flex:1">Turn on</button><button class="link" data-a="nudgeno">Not now</button></div></div>`;
 
 /* ---------- shared pieces ---------- */
 const barList = (cats, max, kind) => `<div class="bars">${cats.map(([c, a]) => `<div class="bar">${ICONS[c]}<span>${CATS[c].name}</span><b>${rs(a)}</b><span class="t"><i class="fill-${kind}" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div>`;
@@ -181,6 +213,7 @@ function gardenScreen() {
     ${st.yesterdayOpen ? `<div class="card row between" style="display:flex"><span>Yesterday is still open.</span><button class="link" data-a="log" data-v="${addDays(t, -1)}">Add it</button></div>` : ''}
     ${soon() ? `<div class="card"><h2>Your garden opens on ${shortDay(OPENS)}</h2><p>Log every day from then on, even the days you spend nothing. Three days in a row grows your first tree.</p></div>` : `<div style="display:grid;gap:10px"><button class="btn" data-a="log">${st.today ? 'Log another spend' : 'Log today’s spending'}</button>
     ${st.today ? '' : `<button class="btn alt" data-a="nothing" data-v="${t}">I spent nothing today</button>`}</div>`}
+    ${nudgeOffer()}
     ${quick.length ? `<div class="chips">${quick.map(q => `<button class="chip" data-a="quick" data-v="${q.cat}|${q.amt}">${ICONS[q.cat]}${CATS[q.cat].name} ${rs(q.amt)}</button>`).join('')}</div>` : ''}
     <div class="card"><div class="row between"><h3>Wants in ${mName(m)}</h3><b>${rs(w)}</b></div>
       <div class="meter"><i style="width:${Math.min(100, w / S.me.allowance * 100)}%"></i></div>
@@ -298,7 +331,7 @@ function dadScreen() {
   let last = '';
   return `<section class="wrap">${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">' + esc(demoDad.me.name) + '’s view</button></div>' : ''}<div class="row between"><h1>The girls’ gardens</h1><button class="icon" data-a="settings" aria-label="Settings">${ICONS.gear}</button></div>
     <div class="seg">${S.kids.map((x, i) => `<button data-a="kid" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>
-    <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Not logged yet today'}. Longest: ${k.streak.best}.</p></div>${FLAME}</div>
+    <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Not logged yet today'}. Longest: ${k.streak.best}.${k.nudge ? ` Evening reminder ${k.nudge}.` : ''}</p></div><span style="flex:none">${FLAME}</span></div>
     ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>`}
     ${dadParks(k)}
     ${dadRegular(k)}
@@ -413,6 +446,7 @@ function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length + (S.outState ? 1 : 0) + Object.keys(S.outReg).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
     <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
+    ${nudgeCard()}
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
 }
@@ -514,13 +548,14 @@ const ACT = {
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
   undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
+  nudgeon: nudgeOn, nudgeoff: () => nudgeOff(), nudgeno: () => { S.nudgeNo = true; save(); draw(); toast('You can turn it on later in Settings.'); },
   settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
   pick: v => { const p = v.split('|'); S.picks[p[0]] = { k: p[1], cat: p[2], x: +p[3] }; keepState(); document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async () => { const ok = await sync(); settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
+  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(demoDad.entries).filter(e => !e.del)), streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
@@ -570,4 +605,5 @@ let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (shown !== today()) { shown = today(); V.month = shown.slice(0, 7); if (!$('dialog[open]')) draw(); } sync(); } });
 addEventListener('online', sync);
 if (!CFG.DEMO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!CFG.DEMO && canNudge) navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(x => { V.sub = x; if (!x && S.nudge && S.nudge.on && !$('dialog[open]')) draw(); }).catch(() => {});
 }
