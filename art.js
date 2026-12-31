@@ -52,10 +52,9 @@ const SPOTS = [[62, 322, .85], [160, 318, .92], [262, 325, .92], [346, 316, .95]
 
 const PET_SPOTS = [[338, 326, .76], [52, 326, .76], [284, 319, .72], [112, 318, .72], [250, 284, .6], [142, 284, .6], [312, 282, .6], [82, 286, .6], [372, 280, .6], [22, 288, .6], [236, 146, .5]];
 
-function skyFor(hour) {
-  if (hour >= 19 || hour < 5) return { sky: '#25225A', ink: '#FFFFFF', hill: ['#3C6E74', '#2F6560', '#275A49'], night: true };
-  if (hour >= 16) return { sky: '#FFC9A3', ink: '#1B1A3A', hill: ['#A9CF92', '#6DB87A', '#439E60'], orb: '#FF7A4D' };
-  return { sky: '#BDE4FF', ink: '#1B1A3A', hill: ['#8FD3A0', '#5FBB7C', '#3FA463'], orb: '#FFD84D' };
+// Always night, so the scene matches the dark app.
+function skyFor() {
+  return { sky: '#1D1B45', ink: '#FFFFFF', hill: ['#35636B', '#2C6059', '#275A49'], night: true };
 }
 
 // days: [{ n, kind, label, fresh }], best: longest streak, next: the tree on its way
@@ -65,15 +64,15 @@ function gardenArt({ days, best, next, sky, fresh, pets, buddy, still }) {
   if (next) trees.push({ s: (pets ? PET_SPOTS : SPOTS)[got.length], art: pets ? BOX : SAPLING, sap: true });
   trees.sort((a, b) => a.s[1] - b.s[1]);
   const orb = sky.night
-    ? '<circle cx="330" cy="84" r="26" fill="#FFF3C4"/><circle cx="341" cy="77" r="23" fill="#25225A"/>' + [[40, 170], [96, 146], [170, 178], [236, 122], [282, 160], [364, 150], [206, 60]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.8" fill="#fff"/>`).join('')
+    ? '<circle cx="330" cy="84" r="26" fill="#FFF3C4"/><circle cx="341" cy="77" r="23" fill="#1D1B45"/>' + [[40, 170], [96, 146], [170, 178], [236, 122], [282, 160], [364, 150], [206, 60]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.8" fill="#fff"/>`).join('')
     : `<circle cx="330" cy="88" r="34" fill="${sky.orb}"/><g fill="#fff" class="cloud"><path d="M196 150a13 13 0 0 1 13-13a20 20 0 0 1 37-5a15 15 0 0 1 20 18Z"/><path d="M22 172a11 11 0 0 1 11-11a17 17 0 0 1 31-4a13 13 0 0 1 17 15Z"/></g>`;
   const bed = days.map((d, i) => {
     const x = 30 + (i % 8) * 47, y = 376 + Math.floor(i / 8) * 34;
     const at = `transform="translate(${x} ${y})"`;
-    if (d.kind === 'future') return `<ellipse ${at} rx="5" ry="2" fill="${pets ? '#D9B27A' : '#6A402B'}"/>`;
+    if (d.kind === 'future') return `<ellipse ${at} rx="5" ry="2" fill="${pets ? '#927A7E' : '#6A4A48'}"/>`;
     const art = pets && d.kind === 'open' ? '<g class="sprout"><path d="M-12 -13H12L15 -1H-15Z" fill="#3D5BF0"/><ellipse cy="-13" rx="12" ry="3" fill="#8FA2FF"/></g>'
       : pets && d.kind === 'rain' ? '<path d="M4 -22A10 10 0 1 0 11 -6A8.500 8.500 0 0 1 4 -22Z" fill="#7C8CF0"/>'
-      : pets && d.kind === 'missed' ? `<g fill="#DDB983">${PAW}</g>`
+      : pets && d.kind === 'missed' ? `<g fill="#A38B8D">${PAW}</g>`
       : d.kind === 'open' ? '<g class="sprout"><path d="M0 0V-9" stroke="#2C8A50" stroke-width="3" stroke-linecap="round"/><path d="M0 -8C7 -9 11 -14 11 -18C4 -18 0 -14 0 -8ZM0 -8C-7 -9 -11 -14 -11 -18C-4 -18 0 -14 0 -8Z" fill="#8FE3A2"/></g>'
       : d.kind === 'rain' ? '<path d="M0 -20C6 -12 8 -9 8 -5A8 8 0 0 1 -8 -5C-8 -9 -6 -12 0 -20Z" fill="#7CCBFF"/>'
       : d.kind === 'missed' ? '<path d="M-6 0C-6 -5 -8 -8 -10 -10M0 0V-11M6 0C6 -5 8 -8 10 -10" stroke="#5E9A55" stroke-width="2.5" stroke-linecap="round" fill="none"/>'
@@ -84,11 +83,11 @@ function gardenArt({ days, best, next, sky, fresh, pets, buddy, still }) {
     ${orb}
     <path d="M0 262C70 215 140 226 205 254C270 286 330 240 390 232V520H0Z" fill="${sky.hill[0]}"/>
     <path d="M0 306C90 276 180 306 250 296C310 288 350 280 390 286V520H0Z" fill="${sky.hill[1]}"/>
-    ${pets ? `<g fill="${sky.night ? '#B9B4DA' : '#fff'}"><path d="M0 262H390V267H0ZM0 276H390V281H0Z"/>${Array.from({ length: 20 }, (_, i) => `<path d="M${i * 20 + 2} 292V256L${i * 20 + 7} 250L${i * 20 + 12} 256V292Z"/>`).join('')}</g><path d="M0 288C90 276 180 296 250 290C310 284 350 280 390 286V520H0Z" fill="${sky.hill[1]}"/>` : ''}
+    ${pets ? `<g fill="${'#8F8BB8'}"><path d="M0 262H390V267H0ZM0 276H390V281H0Z"/>${Array.from({ length: 20 }, (_, i) => `<path d="M${i * 20 + 2} 292V256L${i * 20 + 7} 250L${i * 20 + 12} 256V292Z"/>`).join('')}</g><path d="M0 288C90 276 180 296 250 290C310 284 350 280 390 286V520H0Z" fill="${sky.hill[1]}"/>` : ''}
     ${trees.map(t => `<g class="${t.sky ? 'cloud' : ''}"><g transform="translate(${t.s[0]} ${t.s[1]}) scale(${t.sap ? (pets ? t.s[2] : .95) : t.s[2]})" ${t.say ? `role="button" tabindex="0" data-a="petpet" data-v="${t.say}" aria-label="Pet the ${t.name}"` : ''}><g class="${t.fresh ? 'bloom' : ''}"><g class="${t.say ? 'roam' : t.sap && pets ? 'peek' : ''}" ${t.say ? `style="--d:${-t.at * 1.7}s"` : ''}><g class="act">${t.art}</g></g></g>${t.say ? '<g class="fx"></g>' : ''}</g></g>`).join('')}
     <path d="M0 340C80 324 170 344 240 334C300 326 350 330 390 326V520H0Z" fill="${sky.hill[2]}"/>
-    ${pets ? `<path d="M-10 350C110 334 280 334 400 350V520H-10Z" fill="#F3D6A2"/><path d="M-10 350C110 334 280 334 400 350V358C280 342 110 342 -10 358Z" fill="#E2BD80"/>` : `<path d="M-10 356C110 340 280 340 400 356V520H-10Z" fill="#7F5138"/>
-    <path d="M-10 356C110 340 280 340 400 356V366C280 350 110 350 -10 366Z" fill="#94634A"/>`}
+    ${pets ? `<path d="M-10 350C110 334 280 334 400 350V520H-10Z" fill="#6E5A68"/><path d="M-10 350C110 334 280 334 400 350V358C280 342 110 342 -10 358Z" fill="#857080"/>` : `<path d="M-10 356C110 340 280 340 400 356V520H-10Z" fill="#4A3338"/>
+    <path d="M-10 356C110 340 280 340 400 356V366C280 350 110 350 -10 366Z" fill="#644A4C"/>`}
     ${buddy ? `<g transform="translate(198 354) scale(${stageOf(buddy.age).size})" ${buddy.still ? '' : `role="button" tabindex="0" data-a="play" aria-label="Play with ${buddy.name}"`}><g class="buddy ${buddy.mood === 'sleep' ? '' : 'roam near'}"><g class="act">${buddyArt(buddy, buddy.age, buddy.mood)}</g></g><g class="fx"></g></g>` : ''}
     ${pets ? (sky.night ? [[70, 236], [180, 214], [300, 240], [240, 196]].map((p, i) => `<circle class="glow" style="--d:${-i * .9}s" cx="${p[0]}" cy="${p[1]}" r="2.600" fill="#FFE27A"/>`).join('') : '<g class="fly"><g transform="translate(40 236)"><g class="wings"><path d="M0 0C-4 -12 -16 -12 -13 -3C-16 5 -5 7 0 0ZM0 0C4 -12 16 -12 13 -3C16 5 5 7 0 0Z" fill="#A66BEA"/></g><path d="M0 -5V5" stroke="#1B1A3A" stroke-width="2" stroke-linecap="round"/></g></g>') : ''}
     ${bed}</svg>`;
