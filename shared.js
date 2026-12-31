@@ -20,7 +20,7 @@ var CATS = {
   dresses:   { name: 'Dresses', need: false },
   fun:       { name: 'Fun', need: false },
   gifts:     { name: 'Gifts', need: false },
-  otherwant: { name: 'Other indulgence', need: false },
+  otherwant: { name: 'Other extra', need: false },
   none:      { name: 'Nothing spent', need: true }
 };
 

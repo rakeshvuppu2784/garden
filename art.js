@@ -38,14 +38,14 @@ const petals = (n, r, d, f, mid) => Array.from({ length: n }, (_, i) => { const 
 
 // The day's flower shows its biggest want. A daisy is a day without wants.
 const FLOWERS = {
-  quiet:    { name: 'Daisy: no indulgences', art: stem + '<g transform="translate(0 -25)" fill="#fff"><ellipse rx="3.6" ry="9.500"/><ellipse rx="3.6" ry="9.500" transform="rotate(45)"/><ellipse rx="3.6" ry="9.500" transform="rotate(90)"/><ellipse rx="3.6" ry="9.500" transform="rotate(135)"/><circle r="4" fill="#FFC93D"/></g>' },
+  quiet:    { name: 'Daisy: no extras', art: stem + '<g transform="translate(0 -25)" fill="#fff"><ellipse rx="3.6" ry="9.500"/><ellipse rx="3.6" ry="9.500" transform="rotate(45)"/><ellipse rx="3.6" ry="9.500" transform="rotate(90)"/><ellipse rx="3.6" ry="9.500" transform="rotate(135)"/><circle r="4" fill="#FFC93D"/></g>' },
   food:     { name: 'Tulip: Food out', art: stem + '<path d="M-9 -36C-9 -26 -5 -20 0 -20C5 -20 9 -26 9 -36L4 -30L0 -38L-4 -30Z" fill="#FF4F93"/>' },
   shopping: { name: 'Marigold: Shopping', art: stem + `<g transform="translate(0 -26)">${petals(6, 5, 6, '#FF8A3D', '#FFE27A')}</g>` },
   fun:      { name: 'Cornflower: Fun', art: stem + `<g transform="translate(0 -26)">${petals(8, 3.4, 7.2, '#4A6BFF', '#C9D4FF')}</g>` },
   gifts:    { name: 'Poppy: Gifts', art: stem + `<g transform="translate(0 -26)">${petals(4, 6.4, 5, '#E8362E', '#2B1A2E')}</g>` },
   cosmetics:{ name: 'Rose: Cosmetics', art: stem + `<g transform="translate(0 -26)"><circle r="10" fill="#A3246F"/><path d="M-5 1a5 5 0 1 1 5 5a3 3 0 1 1 3-4" fill="none" stroke="#F3A6D0" stroke-width="2.400" stroke-linecap="round"/></g>` },
   dresses:  { name: 'Bluebell: Dresses', art: stem + '<path d="M0 -38C7 -38 8 -30 11 -20L6 -22L3 -18L0 -22L-3 -18L-6 -22L-11 -20C-8 -30 -7 -38 0 -38Z" fill="#12B5B0"/>' },
-  otherwant:{ name: 'Lilac: Other indulgences', art: stem + `<g transform="translate(0 -26)">${petals(5, 5, 5.6, '#A66BEA', '#F2E3FF')}</g>` }
+  otherwant:{ name: 'Lilac: Other extras', art: stem + `<g transform="translate(0 -26)">${petals(5, 5, 5.6, '#A66BEA', '#F2E3FF')}</g>` }
 };
 
 const SPOTS = [[62, 322, .85], [160, 318, .92], [262, 325, .92], [346, 316, .95], [112, 288, .72], [214, 284, .78], [306, 280, .7], [24, 286, .66], [376, 272, .55], [160, 258, .55], [258, 254, .66]];
@@ -196,14 +196,14 @@ const BOX = '<path d="M-15 -26L-20 -45L-6 -34ZM15 -26L20 -45L6 -34Z" fill="#8B7B
 
 const bone = '<path d="M-7 -12.500C-9 -17 -15 -15 -13.500 -11C-17 -9 -14 -3.500 -10.500 -5C-9 -2 -5.500 -4 -6.500 -7H6.500C5.500 -4 9 -2 10.500 -5C14 -3.500 17 -9 13.500 -11C15 -15 9 -17 7 -12.500Z" fill="#fff" stroke="#C9A56B" stroke-width="1.500" stroke-linejoin="round" transform="translate(0 -4) rotate(-18 0 -9)"/>';
 const TREATS = {
-  quiet:    { name: 'Bone: no indulgences', art: bone },
+  quiet:    { name: 'Bone: no extras', art: bone },
   food:     { name: 'Food bowl: Food out', art: '<path d="M-10 -14C-9 -21 9 -21 10 -14Z" fill="#8A5230"/><path d="M-12 -14H12L15 -2H-15Z" fill="#FF4F93"/><path d="M-3 -8a3 3 0 0 0 6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>' },
   shopping: { name: 'Squeaky duck: Shopping', art: '<path d="M-13 -9C-15 -1 11 0 12 -9C13 -15 5 -14 3 -13C8 -18 5 -25 -1 -25C-8 -25 -10 -18 -6 -13C-9 -12 -12 -12 -13 -9Z" fill="#FFC52E"/><path d="M4 -21L11 -19L4 -16Z" fill="#FF7A2E"/><circle cx="0" cy="-20" r="1.600" fill="#1B1A3A"/>' },
   fun:      { name: 'Ball: Fun', art: '<circle cy="-12" r="11" fill="#4A6BFF"/><path d="M-9 -18C-3 -14 -3 -9 -9 -5M9 -18C3 -14 3 -9 9 -5" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>' },
   gifts:    { name: 'Fish: Gifts', art: '<path d="M-15 -17L-15 -5L-7 -10C-2 -3 9 -3 14 -11C9 -19 -2 -19 -7 -12Z" fill="#E8362E"/><circle cx="8" cy="-12" r="1.700" fill="#fff"/><path d="M2 -15C4 -12 4 -10 2 -7" fill="none" stroke="#fff" stroke-width="1.600"/>' },
   cosmetics:{ name: 'Bow: Cosmetics', art: '<path d="M0 -12C-6 -22 -15 -21 -14 -12C-15 -3 -6 -2 0 -12C6 -22 15 -21 14 -12C15 -3 6 -2 0 -12Z" fill="#A3246F"/><circle cy="-12" r="3.600" fill="#F3A6D0"/>' },
   dresses:  { name: 'Bandana: Dresses', art: '<path d="M-14 -20C-6 -16 6 -16 14 -20L1 -1C.5 0 -.5 0 -1 -1Z" fill="#12B5B0"/><circle cx="-4" cy="-12" r="1.600" fill="#fff"/><circle cx="4" cy="-12" r="1.600" fill="#fff"/><circle cy="-7" r="1.600" fill="#fff"/>' },
-  otherwant:{ name: 'Yarn: Other indulgences', art: '<circle cy="-12" r="11" fill="#A66BEA"/><path d="M-9 -16C-2 -20 6 -16 9 -9M-10 -10C-4 -15 5 -11 6 -3M-4 -22C4 -20 10 -14 10 -13" fill="none" stroke="#E6D2FF" stroke-width="1.900" stroke-linecap="round"/><path d="M8 -4C13 -3 14 0 18 -2" fill="none" stroke="#A66BEA" stroke-width="2.400" stroke-linecap="round"/>' }
+  otherwant:{ name: 'Yarn: Other extras', art: '<circle cy="-12" r="11" fill="#A66BEA"/><path d="M-9 -16C-2 -20 6 -16 9 -9M-10 -10C-4 -15 5 -11 6 -3M-4 -22C4 -20 10 -14 10 -13" fill="none" stroke="#E6D2FF" stroke-width="1.900" stroke-linecap="round"/><path d="M8 -4C13 -3 14 0 18 -2" fill="none" stroke="#A66BEA" stroke-width="2.400" stroke-linecap="round"/>' }
 };
 const PAW = '<path d="M0 -2C-6 -2 -7 -7 -3.500 -10C-1.500 -12 1.500 -12 3.500 -10C7 -7 6 -2 0 -2Z"/><circle cx="-7.500" cy="-11.500" r="2.300"/><circle cx="-2.800" cy="-16" r="2.500"/><circle cx="2.800" cy="-16" r="2.500"/><circle cx="7.500" cy="-11.500" r="2.300"/>';
 
@@ -214,7 +214,7 @@ const LOOKS = {
     title: n => `${n}’s garden`, opens: 'Your garden opens', ready: 'Your garden is ready', first: 'grows your first tree', next: 'Next tree', stay: 'Trees you grow stay for good.', all: 'Your trees',
     off: 'rain day', covers: 'waters', covered: 'A rain day watered this one', offLabel: 'watered by a rain day', grew: 'Your garden grew.', praise: 'Done. Nicely grown.', keep: 'it’s yours to keep', take: 'Plant it',
     w: { list: 'Maybe list', tab: 'Maybe', listSays: 'Want something? Park it here first, then decide. The more it costs, the longer it waits.', park: 'Park it', instead: 'Park it instead', held: 'Parked', isHeld: 'is parked', starts: d => `Parking starts on ${d}.`, off: 'let go', sav: 'savings', Sav: 'Savings', use: 'use my savings', would: x => `If you stopped here, your savings would be ${x} next month.`,
-      money: 'Where it goes', week: 'This week’s challenge', think: ['Think over one thing before buying it', 'Add it to your Maybe list.'], bell: 'Want a nudge at 8:30 pm?', bellName: '8:30 pm reminder', bellOn: 'Your 8:30 pm nudge is on', badges: ['Three quiet days', 'Sorter', 'Slept on it', 'Money left over', 'Let it go', 'Looked back'], pick: m => `Pick one thing for ${m}`,
+      money: 'Where it goes', week: 'This week’s challenge', think: ['Think over one thing before buying it', 'Add it to your Maybe list.'], bell: 'Want a nudge at 8:30 pm?', bellName: '8:30 pm reminder', bellOn: 'Your 8:30 pm nudge is on', badges: ['Glad I did', 'Sorter', 'Slept on it', 'Money left over', 'Let it go', 'Looked back'], pick: m => `Pick one thing for ${m}`,
       hello: n => `Welcome, ${n}`, tPark: 'Want something? Park it', tMoney: 'See where it goes', tBack: 'Look back each month' },
     month: m => `Your ${m} garden`, each: 'One daisy for each.', mark: 'flowers', badge: ['First seed', 'Full bloom'], welcome: 'This garden is yours. Log your spending each day and something grows.', streak: 'Keep the streak, grow trees', streakSays: 'Three days in a row grows your first. Rain days cover the odd day you miss.'
   },
@@ -223,7 +223,7 @@ const LOOKS = {
     title: n => `${n}’s Pet Zoo`, opens: 'Your Pet Zoo opens', ready: 'Your Pet Zoo is ready', first: 'brings your first pet home', next: 'Next pet', stay: 'Pets you bring home stay for good.', all: 'Your pets',
     off: 'nap day', covers: 'covers', covered: 'A nap day covered this one', offLabel: 'covered by a nap day', grew: 'Your pets got a treat.', praise: 'Done. Treats all round.', keep: 'now this one lives with you', take: 'Bring it home',
     w: { list: 'Leash list', tab: 'Leash', listSays: 'Want something? Put it on the leash first, then decide. The more it costs, the longer it waits.', park: 'Leash it', instead: 'Leash it instead', held: 'On the leash', isHeld: 'goes on the leash', starts: d => `The leash is ready on ${d}.`, off: 'let off the leash', sav: 'treat jar', Sav: 'Treat jar', use: 'use my treat jar', would: x => `If you stopped here, your treat jar would hold ${x} next month.`,
-      money: 'The money trail', week: 'This week’s trick', think: ['Put one thing on the leash before buying it', 'Add it to your Leash list.'], bell: 'Ring the dinner bell at 8:30 pm?', bellName: 'Dinner bell at 8:30 pm', bellOn: 'Your 8:30 pm dinner bell is on', badges: ['Calm paws', 'Sharp nose', 'Good sit', 'Treats saved', 'Off the leash', 'Did the rounds'], pick: m => `Teach one new trick in ${m}`,
+      money: 'The money trail', week: 'This week’s trick', think: ['Put one thing on the leash before buying it', 'Add it to your Leash list.'], bell: 'Ring the dinner bell at 8:30 pm?', bellName: 'Dinner bell at 8:30 pm', bellOn: 'Your 8:30 pm dinner bell is on', badges: ['Good taste', 'Sharp nose', 'Good sit', 'Treats saved', 'Off the leash', 'Did the rounds'], pick: m => `Teach one new trick in ${m}`,
       hello: n => `Welcome, Zookeeper ${n}`, tPark: 'Want something? Leash it', tMoney: 'Follow the money trail', tBack: 'Do the rounds each month' },
     month: m => `Your ${m} at the zoo`, each: 'One bone for each.', mark: 'treats', badge: ['First paw print', 'Full house'], welcome: 'This Pet Zoo is yours. Log your spending each day and your pets get a treat.', streak: 'Keep the streak, bring pets home', streakSays: 'Three days in a row brings your first. Nap days cover the odd day you miss.'
   }

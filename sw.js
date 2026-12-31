@@ -8,7 +8,7 @@ self.addEventListener('push', e => {
   let say = null;
   try { say = e.data ? e.data.json() : null; } catch (err) {}
   e.waitUntil(say && say.t ? self.registration.showNotification(say.t, { body: say.b, icon: say.i === 'pets' ? 'icons/pets-192.png' : 'icons/icon-192.png' })
-    : self.registration.showNotification('Time to water your garden', { body: 'Log today’s spending. Spent nothing? That counts too.', icon: 'icons/icon-192.png', tag: 'evening' }));
+    : self.registration.showNotification('Time to water your garden', { body: 'How was today? Log what you spent, even if it was nothing.', icon: 'icons/icon-192.png', tag: 'evening' }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
