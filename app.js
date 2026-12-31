@@ -201,7 +201,7 @@ function moneyScreen() {
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.allowance)}
     ${V.span === 'month' ? insight(V.month) : ''}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
-    <div class="card" style="gap:4px"><h2>Every entry</h2><p class="soft">Dad can see these too.</p>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
+    <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
 }
 function topWant(m) {
   const t = {}; inMonth(m).filter(isWant).forEach(e => { t[e.cat] = t[e.cat] || { cat: e.cat, amt: 0, n: 0 }; t[e.cat].amt += e.amt; t[e.cat].n++; });
@@ -228,7 +228,6 @@ function treesScreen() {
 function maybeScreen() {
   const all = parked(), open = all.filter(x => !x.end), kept = sum(all.filter(x => x.end === 'skip').map(x => x.amt)), t = today(), f = V.park || { name: '', amt: '' };
   return `<section class="wrap"><h1>Maybe list</h1><p>Want something? Park it here first, then decide. The more it costs, the longer it waits.</p>
-    <p class="chip" style="background:var(--need-bg)">Dad can see this list.</p>
     <form class="card" id="maybeForm"><label>What is it?<input type="text" id="mName" maxlength="40" autocomplete="off" value="${esc(f.name)}" required></label><label>Price in rupees<input type="number" id="mAmt" inputmode="decimal" min="1" max="500000" step="any" value="${esc(f.amt || '')}" required></label><p class="soft" id="mWait">${f.amt ? `Parked for ${plural(waitDays(f.amt), 'day')}.` : ''}</p><button class="btn" ${soon() ? 'disabled' : ''}>${soon() ? `Opens on ${shortDay(OPENS)}` : 'Park it'}</button></form>
     ${open.map(x => {
       const on = readyOn(x), ready = on <= t, days = Math.round(x.amt / S.me.allowance * 30);
@@ -260,8 +259,7 @@ function dadScreen() {
     ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add a need for ${esc(k.name)}</button>`}
     ${dadParks(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span, k.allowance)}
-    ${list.length ? `<div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}
-    <p class="soft">${esc(k.name)}’s app tells her you can see her entries, notes and Maybe list. Only she can change what she logged.</p></section>`;
+    ${list.length ? `<div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
 }
 
 /* ---------- logging ---------- */
@@ -279,7 +277,7 @@ function drawLog() {
       <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).filter(([v]) => v >= OPENS).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
       <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button data-a="key" data-v="${k}" ${k === 'x' ? 'aria-label="Delete digit"' : ''}>${k === 'x' ? ICONS.del : k}</button>`).join('')}</div>
       <button class="btn" data-a="step2" ${+f.s > 0 ? '' : 'disabled'}>Next</button>`
-    : head(`${rs(+f.s)} on what?`) + `<label>Note (optional, ${dad ? `${esc(kid.name)} can see it` : 'Dad can see it'})<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
+    : head(`${rs(+f.s)} on what?`) + `<label>Note (optional)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
       ${dad ? `<div class="cats">${DAD_CATS.map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid</label>
       <h3 class="need">Needs</h3><div class="cats">${['metro', 'ride', 'lunch', 'health', 'books', 'otherneed'].map(cat).join('')}</div>
       <h3 class="want">Wants</h3>${+f.s > 200 && !f.maybe ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>A want of ${rs(+f.s)} is parked for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">Park it instead</button></div>` : ''}<div class="cats">${['food', 'shopping', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
@@ -332,7 +330,6 @@ function daySheet(d) {
 function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    ${dad ? '' : '<div class="card"><h3>What Dad sees</h3><p>Everything you log: each entry with its date, amount and note, your streak, and your Maybe list with what you decide. It’s all saved in the family’s Google Sheet, which Dad owns. He can’t change what you logged in the app.</p></div>'}
     <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
@@ -460,7 +457,7 @@ document.addEventListener('submit', async ev => {
     if (soon()) return toast(`Parking starts on ${shortDay(OPENS)}.`);
     const x = { id: newId(), p: S.me.id, name: $('#mName').value.trim(), amt: +$('#mAmt').value, on: today(), end: '', endOn: '' };
     if (!x.name || !(x.amt > 0 && x.amt <= 500000)) return;
-    V.park = null; putPark(x); draw(); toast(`Parked for ${plural(waitDays(x.amt), 'day')}. Dad can see it too.`);
+    V.park = null; putPark(x); draw(); toast(`Parked for ${plural(waitDays(x.amt), 'day')}.`);
   } else if (ev.target.id === 'join') {
     const btn = ev.target.querySelector('button'); btn.disabled = true; $('#joinErr').textContent = 'Checking…';
     S.code = $('#code').value.trim().toUpperCase();
