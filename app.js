@@ -13,6 +13,7 @@ const mName = m => MONTHS[+m.slice(5) - 1];
 const mLen = m => new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
 const mAdd = (m, n) => { const d = new Date(+m.slice(0, 4), +m.slice(5) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const dow = d => (new Date(d + 'T12:00').getDay() + 6) % 7;
+const lower = c => CATS[c].name.toLowerCase().replace('jee books', 'JEE Books');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const dayName = d => d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yesterday' : `${DAYS[dow(d)]} ${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -60,10 +61,10 @@ function challenge() {
   const week = weekDays(), n = Math.floor(Date.parse(week[0]) / 6048e5) % 4;
   const done = streakOf(Object.values(S.entries), today()).done;
   const list = [
-    { t: 'Three days with no wants', n: 3, at: quietDays(week), p: 'Metro and lunch don’t count.' },
+    { t: 'Three days with no wants', n: 3, at: quietDays(week), p: 'Needs don’t count.' },
     { t: 'Think over one thing before buying it', n: 1, at: parked().filter(x => x.on >= week[0]).length, p: 'Add it to your Maybe list.' },
     { t: 'Log all seven days', n: 7, at: week.filter(d => done[d]).length, p: 'Days with no spending count too.' },
-    { t: 'Four days with no wants', n: 4, at: quietDays(week), p: 'Metro and lunch don’t count.' }
+    { t: 'Four days with no wants', n: 4, at: quietDays(week), p: 'Needs don’t count.' }
   ];
   const c = list[n]; c.at = Math.min(c.at, c.n); return c;
 }
@@ -276,7 +277,7 @@ function dadScreen() {
 }
 
 /* ---------- logging ---------- */
-const DAD_CATS = ['health', 'books', 'fees', 'toiletries', 'recharge', 'stationery', 'lunch', 'metro', 'ride', 'otherneed'];
+const DAD_CATS = ['health', 'books', 'fees', 'toiletries', 'stationery', 'lunch', 'metro', 'ride', 'otherneed'];
 function openLog(d, amt, maybe, name) {
   V.draft = { d: d || today(), s: amt ? String(amt) : '', step: 1, qr: false, maybe: maybe || null, note: name || '' };
   drawLog(); openSheet();
@@ -291,15 +292,15 @@ function drawLog() {
   const head = t => `<div class="row between"><button class="icon" data-a="${f.step === 2 ? 'step1' : 'close'}" aria-label="${f.step === 2 ? 'Back' : 'Close'}">${f.step === 2 ? ICONS.back : ICONS.close}</button><h2>${t}</h2><span class="icon"></span></div>`;
   const cat = c => `<button class="tint-${CATS[c].need ? 'need' : 'want'}" ${f.edit && c === f.cat ? 'aria-pressed="true"' : ''} data-a="cat" data-v="${c}">${ICONS[c]}${CATS[c].name}</button>`;
   $('#sheet').innerHTML = `<div class="sheet">` + (f.step === 1
-    ? head(f.edit ? `Edit ${CATS[f.cat].name.toLowerCase()}` : dad ? `A need for ${esc(kid.name)}` : 'How much?') + `<div class="amount ${f.s ? '' : 'zero'}" aria-live="polite">₹${f.s ? esc(f.s.replace(/^\d+/, x => (+x).toLocaleString('en-IN'))) : '0'}</div>
+    ? head(f.edit ? `Edit ${lower(f.cat)}` : dad ? `A need for ${esc(kid.name)}` : 'How much?') + `<div class="amount ${f.s ? '' : 'zero'}" aria-live="polite">₹${f.s ? esc(f.s.replace(/^\d+/, x => (+x).toLocaleString('en-IN'))) : '0'}</div>
       <div class="row" style="justify-content:center">${[[today(), 'Today'], [y, 'Yesterday']].concat(![today(), y].includes(f.d) ? [[f.d, dayName(f.d)]] : []).filter(([v]) => v >= OPENS).map(([v, l]) => `<button class="chip" data-a="when" data-v="${v}" aria-pressed="${f.d === v}">${l}</button>`).join('')}</div>
       <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button data-a="key" data-v="${k}" ${k === 'x' ? 'aria-label="Delete digit"' : ''}>${k === 'x' ? ICONS.del : k}</button>`).join('')}</div>
       <button class="btn" data-a="step2" ${+f.s > 0 ? '' : 'disabled'}>Next</button>${f.edit ? `<button class="btn line" data-a="del" data-v="${esc(f.edit)}">Delete this entry</button>` : ''}`
     : head(`${rs(+f.s)} on what?`) + `<label>Note (optional)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
       ${f.edit ? `<label>Friends paid me back (rupees)<input type="number" id="back" inputmode="decimal" min="0" max="${+f.s}" step="any" value="${esc(f.back)}"></label><p id="backErr" role="alert" hidden>That’s more than you spent.</p><button class="btn" data-a="cat" data-v="${f.cat}">Save changes</button>` : ''}
       ${dad ? `<div class="cats">${DAD_CATS.map(cat).join('')}</div>` : `<label class="check"><input type="checkbox" id="qr" ${f.qr ? 'checked' : ''}>Dad paid</label>
-      <h3 class="need">Needs</h3><div class="cats">${['metro', 'ride', 'lunch', 'toiletries', 'recharge', 'stationery', 'health', 'books', 'otherneed'].map(cat).join('')}</div>
-      <h3 class="want">Wants</h3>${+f.s > 200 && !f.maybe && !f.edit ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>A want of ${rs(+f.s)} is parked for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">Park it instead</button></div>` : ''}<div class="cats">${['food', 'shopping', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
+      <h3 class="need">Needs</h3><div class="cats">${['metro', 'ride', 'lunch', 'toiletries', 'stationery', 'health', 'books', 'otherneed'].map(cat).join('')}</div>
+      <h3 class="want">Wants</h3>${+f.s > 200 && !f.maybe && !f.edit ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>A want of ${rs(+f.s)} is parked for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">Park it instead</button></div>` : ''}<div class="cats">${['food', 'shopping', 'cosmetics', 'dresses', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
 }
 const openSheet = () => { const s = $('#sheet'); if (!s.open) s.showModal(); s.scrollTop = 0; };
 const closeAll = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -328,7 +329,15 @@ function twinOf(cat, amt, d) {
 function askTwin(cat, e) {
   const who = S.me.role === 'dad' ? S.kids.find(k => k.id === e.p).name : 'Dad';
   V.draft.sure = true;
-  $('#sheet').innerHTML = `<div class="sheet"><h2>Is this the same one?</h2><p>${esc(who)} already added ${CATS[cat].name.toLowerCase()} for ${rs(e.amt + (e.back || 0))} on ${shortDay(e.d)}.</p><button class="btn" data-a="same">Yes, don’t add it again</button><button class="btn line" data-a="cat" data-v="${cat}">No, it’s a different one</button></div>`;
+  $('#sheet').innerHTML = `<div class="sheet"><h2>Is this the same one?</h2><p>${esc(who)} already added ${lower(cat)} for ${rs(e.amt + (e.back || 0))} on ${shortDay(e.d)}.</p><button class="btn" data-a="same">Yes, don’t add it again</button><button class="btn line" data-a="cat" data-v="${cat}">No, it’s a different one</button></div>`;
+  openSheet();
+}
+// Basics are a need, treats are a want. She decides, but bigger toiletries get asked about.
+const BASICS = 300;
+const needsCheck = f => S.me.role !== 'dad' && +f.s > BASICS && !f.basics && !(f.edit && f.cat === 'toiletries' && +f.s === S.entries[f.edit].amt + (S.entries[f.edit].back || 0));
+function askBasics() {
+  const f = V.draft; f.basics = true;
+  $('#sheet').innerHTML = `<div class="sheet"><h2>Basics or a treat?</h2><p>That’s ${rs(+f.s)} of toiletries. Soap, shampoo and pads are needs. Nail polish, make-up and perfume are wants.</p><label>What did you buy?<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label><button class="btn line" data-a="cat" data-v="toiletries">All basics</button><button class="btn line" data-a="cat" data-v="cosmetics">A treat: put it in Cosmetics</button>${f.edit ? '' : '<button class="btn line" data-a="both">Some of each: log them separately</button>'}</div>`;
   openSheet();
 }
 function saveEdit(cat) {
@@ -398,7 +407,7 @@ function openRecap(m) {
   const needs = sum(list.filter(e => !isWant(e) && !CATS[e.cat].yearly).map(e => e.amt)), wants = wantsIn(m), top = topWant(m), nm = mAdd(m, 1), so = m === today().slice(0, 7) ? ' so far' : '';
   const wk = DAYS.map((_, i) => sum(list.filter(e => isWant(e) && dow(e.d) === i).map(e => e.amt))), hi = wk.indexOf(Math.max(...wk)), q = quietDays(days);
   const share = top[0] ? top[0].amt / wants : 0, sky = skyFor(12);
-  const say = share > .62 ? `Most of your wants were ${CATS[top[0].cat].name.toLowerCase()}` : share > .45 ? `About half your wants were ${CATS[top[0].cat].name.toLowerCase()}` : top[0] ? `${CATS[top[0].cat].name} was your biggest want` : '';
+  const say = share > .62 ? `Most of your wants were ${CATS[top[0].cat].name.toLowerCase()}` : share > .45 ? `About half your wants were ${CATS[top[0].cat].name.toLowerCase()}` : top[0] ? `Your biggest want was ${lower(top[0].cat)}` : '';
   const s = [];
   s.push(['#BDE4FF', `<h2>Your ${mName(m)} garden${so}</h2><p>${plural(logged, 'day')} logged out of ${so ? +today().slice(8) : days.length}.</p><div style="margin:0 -24px">${gardenArt({ days: bed(m).map(d => Object.assign({}, d, { fresh: false })), best: st.best, next: null, sky }).replace(/role="button" tabindex="0" data-a="day" data-v="[^"]*"/g, 'role="img"')}</div>`]);
   s.push(['#A6E3BE', `<h2>${needs + wants ? `${Math.round(needs / (needs + wants) * 100)}% went on needs` : 'No spending logged'}</h2><p>Getting to school, eating lunch, staying well. That part is just life.</p>
@@ -408,8 +417,8 @@ function openRecap(m) {
     s.push(['#FFD84D', `<h2>${say}</h2>${bubbles(top.slice(0, 3))}`]);
     const wd = list.filter(isWant), seenDays = days.filter(d => st.done[d]).length, onHi = new Set(wd.filter(e => dow(e.d) === hi).map(e => e.d)).size;
     if (seenDays >= 21 && wd.length >= 8 && onHi >= 3 && wk[hi] >= wants * .3) s.push(['#FFB98C', `<h2>${DAYS[hi]}s are your spending day</h2><div class="week">${wk.map((v, i) => `<div>${i === hi ? rs(v) : ''}<i style="height:${v / wk[hi] * 150}px;${i === hi ? 'background:#D42469' : ''}"></i>${DAYS[i].slice(0, 3)}</div>`).join('')}</div><p>${rs(wk[hi])} of your ${rs(wants)} in wants went on ${DAYS[hi]}s.</p>`]);
-    const y = yearPace(top[0], m), n = Math.min(top[0].n, 40), what = CATS[top[0].cat].name;
-    if (y) s.push(['#FFD9E6', `<h2>${what} at this pace is ${rs(y)} a year</h2><svg viewBox="0 0 342 ${Math.ceil(n / 8) * 48 + 8}" role="img" aria-label="${top[0].n} flowers, one for each time">${Array.from({ length: n }, (_, i) => `<g opacity="${i % 4 === 3 ? .3 : 1}" transform="translate(${28 + (i % 8) * 41} ${48 + Math.floor(i / 8) * 48}) scale(1.15)">${FLOWERS[top[0].cat].art}</g>`).join('')}</svg><p>You chose it ${top[0].n} times, at about ${rs(Math.round(top[0].amt / top[0].n))} each. Skipping one in four would leave you about ${rs(round10(y / 4))} a year.</p><p>If those were worth it, great. If a few weren’t, now you know what they cost.</p>`]);
+    const y = yearPace(top[0], m), n = Math.min(top[0].n, 40);
+    if (y) s.push(['#FFD9E6', `<h2>${rs(y)} a year on ${lower(top[0].cat)}, at this pace</h2><svg viewBox="0 0 342 ${Math.ceil(n / 8) * 48 + 8}" role="img" aria-label="${top[0].n} flowers, one for each time">${Array.from({ length: n }, (_, i) => `<g opacity="${i % 4 === 3 ? .3 : 1}" transform="translate(${28 + (i % 8) * 41} ${48 + Math.floor(i / 8) * 48}) scale(1.15)">${FLOWERS[top[0].cat].art}</g>`).join('')}</svg><p>That’s ${top[0].n} times this month, at about ${rs(Math.round(top[0].amt / top[0].n))} each. Skipping one in four would leave you about ${rs(round10(y / 4))} a year.</p><p>If those were worth it, great. If a few weren’t, now you know what they cost.</p>`]);
   }
   s.push(['#C9D4FF', `<h2>${plural(q, 'day')} with no wants</h2><svg viewBox="0 0 342 ${Math.max(1, Math.ceil(q / 8)) * 48 + 8}" role="img" aria-label="${q} daisies">${Array.from({ length: q }, (_, i) => `<g transform="translate(${28 + (i % 8) * 41} ${48 + Math.floor(i / 8) * 48}) scale(1.15)">${FLOWERS.quiet.art}</g>`).join('')}</svg><p>One daisy for each. Your longest streak is ${plural(st.best, 'day')}.</p>`]);
   const x = top[0] ? Math.max(50, Math.floor(top[0].amt * .8 / 50) * 50) : 0, p = S.picks[nm] || {};
@@ -465,8 +474,9 @@ const ACT = {
   key: k => { const f = V.draft; if (k === 'x') f.s = f.s.slice(0, -1); else if (k === '.' ? f.s && !f.s.includes('.') : !/\.\d\d$/.test(f.s) && +(f.s + k) <= 500000) f.s = f.s === '0' && k !== '.' ? k : f.s + k; drawLog(); const b = document.querySelector(`[data-a=key][data-v="${k}"]`); if (b) b.focus({ preventScroll: true }); },
   step2: () => { V.draft.step = 2; drawLog(); openSheet(); }, step1: () => { keepNote(); V.draft.step = 1; drawLog(); },
   edit: openEdit,
+  both: () => { keepNote(); V.draft.s = ''; V.draft.step = 1; drawLog(); openSheet(); toast('Log the basics first, then the treat.'); },
   same: () => { closeAll(); toast('Not added twice.'); },
-  cat: c => { keepNote(); const f = V.draft; if (f.edit) return saveEdit(c); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); finish(c, +f.s, f.d, f.qr, f.note); },
+  cat: c => { keepNote(); const f = V.draft; if (f.edit) return c === 'toiletries' && needsCheck(f) ? askBasics() : saveEdit(c); if (c === 'toiletries' && needsCheck(f)) return askBasics(); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); finish(c, +f.s, f.d, f.qr, f.note); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
   undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
   settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
@@ -480,8 +490,17 @@ const ACT = {
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
 const endPark = (id, how) => { const x = S.parks[id]; if (x) putPark(Object.assign({}, x, { end: how, endOn: today() })); };
+let playing = false;
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]');
+  const icon = b && /^(cat|quick)$/.test(b.dataset.a) ? b.querySelector('.i') : !b && (ev.target.closest('.entry .icon') || ev.target.closest('.bar'))?.querySelector('.i');
+  if (playing) return;
+  if (icon) {
+    const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (!still) { icon.classList.remove('play'); void icon.getBoundingClientRect(); icon.classList.add('play'); }
+    if (b && !still) { playing = true; setTimeout(() => { playing = false; ACT[b.dataset.a](b.dataset.v); }, 520); return; }
+    if (!b) return;
+  }
   if (b && !b.disabled) ACT[b.dataset.a](b.dataset.v);
   else if (ev.target.tagName === 'DIALOG') ev.target.close();
 });

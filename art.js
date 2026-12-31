@@ -42,6 +42,8 @@ const FLOWERS = {
   shopping: { name: 'Marigold: Shopping', art: stem + `<g transform="translate(0 -26)">${petals(6, 5, 6, '#FF8A3D', '#FFE27A')}</g>` },
   fun:      { name: 'Cornflower: Fun', art: stem + `<g transform="translate(0 -26)">${petals(8, 3.4, 7.2, '#4A6BFF', '#C9D4FF')}</g>` },
   gifts:    { name: 'Poppy: Gifts', art: stem + `<g transform="translate(0 -26)">${petals(4, 6.4, 5, '#E8362E', '#2B1A2E')}</g>` },
+  cosmetics:{ name: 'Rose: Cosmetics', art: stem + `<g transform="translate(0 -26)"><circle r="10" fill="#A3246F"/><path d="M-5 1a5 5 0 1 1 5 5a3 3 0 1 1 3-4" fill="none" stroke="#F3A6D0" stroke-width="2.400" stroke-linecap="round"/></g>` },
+  dresses:  { name: 'Bluebell: Dresses', art: stem + '<path d="M0 -38C7 -38 8 -30 11 -20L6 -22L3 -18L0 -22L-3 -18L-6 -22L-11 -20C-8 -30 -7 -38 0 -38Z" fill="#12B5B0"/>' },
   otherwant:{ name: 'Lilac: Other wants', art: stem + `<g transform="translate(0 -26)">${petals(5, 5, 5.6, '#A66BEA', '#F2E3FF')}</g>` }
 };
 
@@ -83,23 +85,25 @@ function gardenArt({ days, best, next, sky, fresh }) {
     ${bed}</svg>`;
 }
 
-const I = p => `<svg viewBox="0 0 24 24" class="i" aria-hidden="true">${p}</svg>`;
+const I = (p, c) => `<svg viewBox="0 0 24 24" class="i${c ? ' c-' + c : ''}" aria-hidden="true">${p}</svg>`;
+// Category icons. The parts named p, q and r are the ones that move when tapped (see styles.css).
 const ICONS = {
-  lunch: I('<path d="M3 12h18a9 9 0 0 1-18 0ZM8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4"/>'),
-  metro: I('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 14h.01M15 14h.01M8 17l-2 4M16 17l2 4"/>'),
-  ride: I('<circle cx="5.500" cy="17" r="3"/><circle cx="18.500" cy="17" r="3"/><path d="M8.500 17h5l3-7h-3M16 13l2.500 4M5.500 14l2-4H11"/>'),
-  toiletries: I('<path d="M7 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2ZM10 9V6h4v3M12 6V3h4M7 14h10"/>'),
-  recharge: I('<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M12.500 7.500l-2 4h3l-2 4"/>'),
-  stationery: I('<path d="M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4"/>'),
-  health: I('<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1a4 4 0 0 1 8 1c0 6-8 11-8 11Z"/>'),
-  books: I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2c2-2 5-2 8-2V4c-3 0-6 0-8 2ZM12 6v14"/>'),
-  otherneed: I('<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>'),
-  fees: I('<path d="M3 9l9-5l9 5l-9 5ZM7 12v5c3 2 7 2 10 0v-5"/>'),
-  food: I('<path d="M5 8h14l-1.500 13h-11ZM8 8l1-5h4M4 8h16"/>'),
-  shopping: I('<path d="M5 8h14l1 13H4ZM9 11V7a3 3 0 0 1 6 0v4"/>'),
-  fun: I('<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4ZM14 7v10"/>'),
-  gifts: I('<path d="M4 11h16v10H4ZM3 7h18v4H3ZM12 7v14M12 7c-6 0-5-5-2-4c1 .5 2 2 2 4c0-2 1-3.500 2-4c3-1 4 4-2 4"/>'),
-  otherwant: I('<path d="M12 4l2.300 5.200l5.700.6l-4.200 3.800l1.200 5.600L12 16.400l-5 2.800l1.200-5.600L4 9.800l5.700-.6Z"/>'),
+  lunch: I('<path d="M3 12h18a9 9 0 0 1-18 0Z"/><path class="p" d="M8 8c0-2 2-2 2-4"/><path class="q" d="M13 8c0-2 2-2 2-4"/>', 'lunch'),
+  metro: I('<g class="p"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 14h.01M15 14h.01M8 17l-2 4M16 17l2 4"/></g>', 'metro'),
+  ride: I('<g class="p"><circle cx="5.500" cy="17" r="3"/><circle cx="18.500" cy="17" r="3"/><path d="M8.500 17h5l3-7h-3M16 13l2.500 4M5.500 14l2-4H11"/></g>', 'ride'),
+  toiletries: I('<path d="M7 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2ZM7 14h10"/><path class="p" d="M10 9V6h4v3M12 6V3h4"/><circle class="q" cx="19" cy="6" r="1.500"/><circle class="r" cx="20.500" cy="10" r="1"/>', 'toiletries'),
+  stationery: I('<path class="p" d="M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4"/><path class="q" d="M11 21h9"/>', 'stationery'),
+  health: I('<g transform="rotate(-45 12 12)"><path class="p" d="M12 7.500H7.500a4.500 4.500 0 0 0 0 9H12Z"/><path class="q" d="M12 7.500h4.500a4.500 4.500 0 0 1 0 9H12Z"/></g>', 'health'),
+  books: I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2ZM12 20c2-2 5-2 8-2V4c-3 0-6 0-8 2"/><path class="p" d="M12 6c2-2 5-2 8-2v14c-3 0-6 0-8 2Z"/>', 'books'),
+  otherneed: I('<circle cx="12" cy="12" r="8"/><path class="p" d="M12 8v8M8 12h8"/>', 'otherneed'),
+  fees: I('<g class="p"><path d="M3 9l9-5l9 5l-9 5ZM7 12v5c3 2 7 2 10 0v-5"/></g>', 'fees'),
+  food: I('<g class="p"><path d="M5 8h14l-1.500 13h-11ZM4 8h16"/></g><path class="q" d="M8 8l1-5h4"/>', 'food'),
+  shopping: I('<g class="p"><path d="M5 8h14l1 13H4ZM9 11V7a3 3 0 0 1 6 0v4"/></g>', 'shopping'),
+  cosmetics: I('<path class="p" d="M9.500 12V6l5-3v9"/><path d="M8 12h8v9H8ZM8 16h8"/>', 'cosmetics'),
+  dresses: I('<path class="p" d="M8.500 3v3l1.500 5L5 21h14l-5-10l1.500-5V3M8.500 6c2 1.500 5 1.500 7 0M10 11h4"/>', 'dresses'),
+  fun: I('<path class="p" d="M14 7H4v3a2 2 0 0 1 0 4v3h10"/><path class="q" d="M14 7h6v3a2 2 0 0 0 0 4v3h-6M14 7v10"/>', 'fun'),
+  gifts: I('<path d="M4 11h16v10H4ZM12 11v10"/><path class="p" d="M3 7h18v4H3ZM12 7v4M12 7c-6 0-5-5-2-4c1 .5 2 2 2 4c0-2 1-3.500 2-4c3-1 4 4-2 4"/>', 'gifts'),
+  otherwant: I('<path class="p" d="M12 4l2.300 5.200l5.700.6l-4.200 3.800l1.200 5.600L12 16.400l-5 2.800l1.200-5.600L4 9.800l5.700-.6Z"/>', 'otherwant'),
   garden: I('<path d="M12 21v-9M12 14c-5 0-7-3-7-7c5 0 7 3 7 7ZM12 12c0-5 3-7 7-7c0 5-3 7-7 7Z"/>'),
   money: I('<path d="M5 20v-7M12 20V5M19 20v-11"/>'),
   trees: I('<path d="M12 21v-5M12 3l6 8h-3l4 5H5l4-5H6Z"/>'),
