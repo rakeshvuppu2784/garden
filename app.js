@@ -189,6 +189,23 @@ function buddyNow() {
   const idle = age && !st.today && !st.done[addDays(t, -1)];
   return { k: S.buddy.k, name: esc(S.buddy.n), age, st, mood: soon() ? '' : idle || (st.today && late) ? 'sleep' : st.today ? 'happy' : '', idle };
 }
+// An iPhone fixes an app's icon when it is added, so each pet has its own page to add from.
+const petPage = () => !CFG.DEMO && !asIf && look() === LOOKS.pets && S.buddy && BUDDIES[S.buddy.k] ? `pet-${S.buddy.k}.html` : '';
+const onPetPage = () => location.pathname.endsWith('/' + petPage());
+// In Safari, move to her pet's page so that Add to Home Screen picks up its picture.
+function toPetPage() { if (navigator.standalone === false && petPage() && !onPetPage() && !$('dialog[open]')) { save(); location.replace(petPage()); return true; } }
+function iconOffer() {
+  if (!petPage() || navigator.standalone === undefined || (navigator.standalone && onPetPage())) return '';
+  return `<button class="btn line" data-a="icon">Make ${esc(S.buddy.n)} the app icon</button>`;
+}
+function iconSheet() {
+  const n = esc(S.buddy.n), inApp = navigator.standalone === true, link = new URL(petPage(), location.href).href;
+  const steps = (inApp ? ['Copy the link below, open Safari and paste it there.'] : []).concat([`Tap Share, then Add to Home Screen. You should see ${n}’s picture before you tap Add.`, `Open the app from ${n}’s icon and type your code.`], inApp ? ['Turn on your reminder there, then delete the old icon.'] : []);
+  $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Make ${n} the app icon</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
+    <ol style="margin:0;padding-left:22px;display:grid;gap:10px">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${inApp ? `<input type="text" readonly aria-label="Link" value="${esc(link)}"><button class="btn" data-a="iconcopy" data-v="${esc(link)}">Copy the link</button>` : ''}<p class="soft">Everything you’ve logged stays safe. It’s saved online, not in the icon.</p></div>`;
+  openSheet();
+}
 function buddyCard() {
   if (look() !== LOOKS.pets) return '';
   const b = buddyNow();
@@ -199,7 +216,7 @@ function buddyCard() {
     <div class="row between"><span>Dinner</span><b>${b.st.today ? 'Fed today' : 'When you log'}</b></div>
     <div class="row between"><span>Happiness</span><svg viewBox="-10 -12 160 22" style="width:160px;height:22px" role="img" aria-label="${hearts} of 7 hearts">${week.map((_, i) => `<g transform="translate(${i * 23} 0)" fill="${i < hearts ? '#F0508C' : '#E4E3F0'}">${HEART}</g>`).join('')}</svg></div>
     <p class="soft">One heart for each day you logged this week.${up ? ` ${b.name} grows after ${plural(up.days - b.age, 'more logged day')}.` : ''}</p>
-    <div class="row"><button class="btn line" data-a="play">Play</button><button class="btn line" data-a="choose">Rename</button></div></div>`;
+    <div class="row"><button class="btn line" data-a="play">Play</button><button class="btn line" data-a="choose">Rename</button></div>${iconOffer()}</div>`;
 }
 function chooseSheet() {
   const b = V.pick || S.buddy || { k: 'gold', n: '' }; V.pick = b;
@@ -747,6 +764,7 @@ function draw() {
   const app = $('#app');
   if (!S.me) { app.innerHTML = joinScreen(); return; }
   if (S.me.role === 'dad') { app.innerHTML = dadScreen(); return; }
+  if (toPetPage()) return;
   app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen }[V.tab]() + navBar(V.tab);
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
@@ -769,7 +787,7 @@ const ACT = {
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
   nudgeon: nudgeOn, nudgeoff: () => nudgeOff(), nudgeno: () => { S.nudgeNo = true; save(); draw(); toast('You can turn it on later in Settings.'); },
   tour: () => { closeAll(); openTour(); }, alerts: v => { S.outAlerts = v; save(); sync(); settingsSheet(); }, goal: goalSheet, goalgone: () => { S.goal = null; keepState(); closeAll(); draw(); toast('Goal removed. Your savings stay as they are.'.replace('savings stay as they are', W().sav + ' stays as it is')); },
-  goalbuy: () => { const g = S.goal; openLog(today(), g.amt, null, g.n); V.draft.pot = true; V.draft.goal = true; }, goalfrom: id => { const x = S.parks[id]; goalSheet(null, null, { n: x.name, amt: x.amt, per: '' }); }, rules: () => { V.tab = 'trees'; draw(); const p = $('#pay'); if (p) p.scrollIntoView(); }, play: playWith, petpet: (v, el) => trick(el, v), choose: () => { V.pick = null; chooseSheet(); }, pet: k => { keepPet(); V.pick.k = k; chooseSheet(); }, settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
+  goalbuy: () => { const g = S.goal; openLog(today(), g.amt, null, g.n); V.draft.pot = true; V.draft.goal = true; }, goalfrom: id => { const x = S.parks[id]; goalSheet(null, null, { n: x.name, amt: x.amt, per: '' }); }, rules: () => { V.tab = 'trees'; draw(); const p = $('#pay'); if (p) p.scrollIntoView(); }, icon: () => { sync(); iconSheet(); }, iconcopy: v => navigator.clipboard.writeText(v).then(() => toast('Link copied. Paste it in Safari.'), () => toast('Press and hold the link to copy it.')), play: playWith, petpet: (v, el) => trick(el, v), choose: () => { V.pick = null; chooseSheet(); }, pet: k => { keepPet(); V.pick.k = k; chooseSheet(); }, settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
   pick: v => { const p = v.split('|'); S.picks[p[0]] = { k: p[1], cat: p[2], x: +p[3] }; keepState(); document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
