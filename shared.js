@@ -5,6 +5,9 @@ var CATS = {
   lunch:     { name: 'School lunch', need: true },
   metro:     { name: 'Metro', need: true },
   ride:      { name: 'Rapido, auto', need: true },
+  toiletries:{ name: 'Toiletries', need: true },
+  recharge:  { name: 'Phone recharge', need: true },
+  stationery:{ name: 'Stationery', need: true },
   health:    { name: 'Health', need: true },
   books:     { name: 'Books', need: true },
   otherneed: { name: 'Other need', need: true },
@@ -36,12 +39,18 @@ function addDays(iso, n) {
   return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10);
 }
 
+function indiaDay(ms) {
+  return new Date((ms || 0) + 198e5).toISOString().slice(0, 10);
+}
+
 // A day counts when she logs it that day or the next day.
+// Once that window has closed the day is hers for good: deleting an old entry later never undoes it.
 // Every 7 days in a row earns a rain day (2 at most), which waters one missed day.
 function streakOf(entries, today) {
   var done = {}, first = null;
   entries.forEach(function (e) {
-    if (e.del || e.by !== 'self' || e.d > today || e.c > addDays(e.d, 1)) return;
+    if (e.by !== 'self' || e.d > today || e.c > addDays(e.d, 1)) return;
+    if (e.del && indiaDay(e.v) <= addDays(e.d, 1)) return;
     done[e.d] = true;
     if (!first || e.d < first) first = e.d;
   });

@@ -88,6 +88,9 @@ const ICONS = {
   lunch: I('<path d="M3 12h18a9 9 0 0 1-18 0ZM8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4"/>'),
   metro: I('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 14h.01M15 14h.01M8 17l-2 4M16 17l2 4"/>'),
   ride: I('<circle cx="5.500" cy="17" r="3"/><circle cx="18.500" cy="17" r="3"/><path d="M8.500 17h5l3-7h-3M16 13l2.500 4M5.500 14l2-4H11"/>'),
+  toiletries: I('<path d="M7 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2ZM10 9V6h4v3M12 6V3h4M7 14h10"/>'),
+  recharge: I('<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M12.500 7.500l-2 4h3l-2 4"/>'),
+  stationery: I('<path d="M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4"/>'),
   health: I('<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1a4 4 0 0 1 8 1c0 6-8 11-8 11Z"/>'),
   books: I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2c2-2 5-2 8-2V4c-3 0-6 0-8 2ZM12 6v14"/>'),
   otherneed: I('<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>'),
@@ -102,6 +105,7 @@ const ICONS = {
   trees: I('<path d="M12 21v-5M12 3l6 8h-3l4 5H5l4-5H6Z"/>'),
   maybe: I('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>'),
   back: I('<path d="M15 5l-7 7l7 7"/>'), next: I('<path d="M9 5l7 7l-7 7"/>'), close: I('<path d="M6 6l12 12M18 6L6 18"/>'),
+  edit: I('<path d="M4 20l1-5L16 4l4 4L9 19Z"/>'),
   del: I('<path d="M9 6h11v12H9l-6-6ZM12 9.500l5 5M17 9.500l-5 5"/>'), gear: I('<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>')
 };
 

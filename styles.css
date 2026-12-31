@@ -96,6 +96,7 @@ dialog[open]{animation:up .25s ease-out}
 .keys button{height:54px;background:#fff;border-radius:14px;font-size:24px;font-weight:600;display:grid;place-items:center}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .cats button{min-height:72px;border-radius:16px;font-size:14px;font-weight:700;line-height:1.15;display:grid;justify-items:center;align-content:center;gap:5px;padding:6px 4px}
+.cats button[aria-pressed=true]{outline:3px solid var(--ink)}
 label{display:grid;gap:6px;font-weight:600;font-size:15px}
 input[type=text],input[type=number]{height:50px;border:2px solid var(--line);border-radius:14px;padding:0 14px;background:#fff;width:100%;font-size:17px;font-weight:600}
 .check{display:flex;align-items:center;gap:12px;min-height:44px}.check input{width:24px;height:24px;accent-color:var(--ink)}
