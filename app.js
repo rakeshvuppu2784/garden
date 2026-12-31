@@ -81,7 +81,6 @@ function badges() {
     [W().badges[0], 'Note why you picked something you enjoyed', mine.some(e => isWant(e) && e.note), '#7BD08F'],
     [W().badges[1], 'Sort 25 spends into essentials and extras', mine.filter(e => e.amt > 0).length >= 25, '#FFB169'],
     [W().badges[2], 'Wait before deciding on an extra', gone.some(x => x.endOn >= readyOn(x)), '#F58BB2'],
-    [look().badge[1], 'Log every day of a month', past.some(m => monthDays(m).every(d => st.done[d])), '#FFD84D'],
     [W().badges[3], 'End a month with pocket money to save', past.some(m => (myMoney().months[m] || {}).saved > 0), '#9DB0FF'],
     [W().badges[4], 'Decide against ₹500 of extras', sum(gone.filter(x => x.end === 'skip').map(x => x.amt)) >= 500, '#C9A2F5'],
     [W().badges[5], 'Finish a monthly recap', S.seen.length > 0, '#8FE0D0']
@@ -229,11 +228,13 @@ const buddyEl = () => { const b = document.querySelector('#app .buddy'); return 
 function playWith() { const far = scrollY > 60; scrollTo({ top: 0, behavior: 'smooth' }); if (S.buddy) setTimeout(() => trick(buddyEl(), kindOf(S.buddy), S.buddy.n), far ? 450 : 0); }
 
 /* ---------- pocket money and savings ---------- */
-const moneyOf = (id, pocket, allowance) => {
+const firstMonth = list => CFG.DEMO && !asIf ? list.map(e => e.d.slice(0, 7)).sort()[0] || today().slice(0, 7) : START.slice(0, 7);
+const recordFor = k => k ? Object.assign({ done: {}, rained: {} }, k.streak) : streakOf(Object.values(S.entries), today());
+const moneyOf = (id, pocket, allowance, st) => {
   const list = live().filter(e => e.p === id);
-  return walletOf(list, pocket, allowance, CFG.DEMO && !asIf ? list.map(e => e.d.slice(0, 7)).sort()[0] || today().slice(0, 7) : START.slice(0, 7), today());
+  return walletOf(list, pocket, allowance, firstMonth(list), today(), st);
 };
-const myMoney = () => moneyOf(S.me.id, S.me.pocket, S.me.allowance);
+const myMoney = () => moneyOf(S.me.id, S.me.pocket, S.me.allowance, recordFor());
 const jar = (amt, full) => {
   const n = amt > 0 ? Math.max(1, Math.min(15, Math.ceil(amt / full * 15))) : 0;
   return `<svg class="jar" viewBox="0 0 84 96" aria-hidden="true"><rect x="8" y="16" width="68" height="74" rx="16" fill="#DDF1F7"/>${Array.from({ length: n }, (_, i) => `<circle cx="${20 + i % 5 * 11 + (Math.floor(i / 5) % 2 ? 1 : -1)}" cy="${80 - Math.floor(i / 5) * 13}" r="8" fill="#FFC93C" stroke="#D99A0B" stroke-width="2"/>${look() === LOOKS.pets ? `<g fill="#A86F00" transform="translate(${20 + i % 5 * 11 + (Math.floor(i / 5) % 2 ? 1 : -1)} ${84.500 - Math.floor(i / 5) * 13}) scale(.5)">${PAW}</g>` : ''}`).join('')}<rect x="8" y="16" width="68" height="74" rx="16" fill="none" stroke="#1B1A3A" stroke-width="4"/><rect x="14" y="5" width="56" height="13" rx="6" fill="#1E6B5C"/></svg>`;
@@ -244,7 +245,7 @@ function pocketCard(w, name) {
   return `<div class="card"><div class="row between"><h3>Pocket money</h3><span class="soft">Added 1 ${mName(m)}</span></div>
       <div class="big left">${rs(x.left)} <span>left of ${rs(x.got)}</span></div>
       <div class="meter coin"><i style="width:${x.got ? Math.min(100, x.left / x.got * 100) : 0}%"></i></div>
-      <p class="soft">${x.past ? `All used, and ${rs(x.past)} past it.${name ? '' : ' Anything surprise you?'}` : x.left ? `Whatever is left after ${end} moves to ${your} ${W().sav}.` : `All used for ${mName(m)}. More arrives on the 1st.`}${x.out ? ` ${rs(x.out)} came from ${your} ${W().sav} this month.` : ''}</p></div>`;
+      <p class="soft">${x.past ? `All used, and ${rs(x.past)} past it.${name ? '' : ' Anything surprise you?'}` : x.left ? `Whatever is left after ${end} moves to ${your} ${W().sav}.` : `All used for ${mName(m)}. More arrives on the 1st.`}${x.out ? ` ${rs(x.out)} came from ${your} ${W().sav} this month.` : ''}${x.got < x.gross ? ` ${rs(x.gross - x.got)} came off for ${mName(mAdd(m, -1))}.` : ''}</p></div>`;
 }
 // What she is saving for, and roughly when she could have it. Savings land on the 1st of each month.
 function goalWhen(g, pot) {
@@ -271,17 +272,47 @@ function goalSays() {
   const g = { amt: +$('#gAmt').value, per: +$('#gPer').value };
   $('#gSays').textContent = g.amt > 0 && g.per > 0 ? (myMoney().pot >= g.amt ? 'You already have enough saved for this.' : goalWhen(g, myMoney().pot)) : 'You can change any of this later.';
 }
+/* ---------- badges that move real money ---------- */
+const PAY_LOOK = { full: '#FFD84D', most: '#7BD08F', goal: '#5AC8FA', quiet: '#B9B7D3', owed: '#FF9E80' };
+const PERKS = [[30, 'Pick the next family dinner'], [75, 'Movie night, your choice of film'], [150, 'A day out with Dad, planned by you']];
+const signed = n => (n < 0 ? '−' : '+') + rs(Math.abs(n));
+// This month's badge: what is still in reach, in one line.
+function monthBadge(w, k) {
+  const t = today(), m = t.slice(0, 7), x = w.now; if (!x) return '';
+  const st = recordFor(k), r = recordOf(st, m, t), names = (k ? LOOKS[k.theme] || LOOKS.garden : look()).w, nm = mName(mAdd(m, 1)), b = x.gross, best = r.len - r.missed;
+  const first = m === firstMonth(live().filter(e => !k || e.p === k.id)), R = REWARDS, full = rs(Math.round(b * R.full)), most = rs(Math.round(b * R.most)), off = rs(Math.round(b * R.quiet)), sav = k ? 'her savings' : `your ${W().sav}`;
+  const now = best === r.len ? ['full', full, r.on === r.len ? `Every day logged. ${full} lands in ${sav} on 2 ${nm}.` : `No days missed so far. Log all ${r.len} and ${full} goes into ${sav}.`, r.len]
+    : best >= R.mostDays ? ['most', most, r.on >= R.mostDays ? `${r.on} days logged, so ${most} lands in ${sav} on 2 ${nm}.` : `${plural(r.missed, 'day')} missed, and this one is still in reach. ${plural(R.mostDays - r.on, 'more day')} to go.`, R.mostDays]
+    : first ? ['most', '', `No bonus this time, and nothing comes off either. ${mName(m)} is for practice.`, r.len]
+    : r.on >= R.quietDays ? ['most', '', `No bonus this time, and nothing comes off either. ${nm} starts fresh.`, r.len]
+    : best >= R.quietDays ? ['quiet', '', `${plural(R.quietDays - r.on, 'more day')} logged and nothing comes off ${nm}’s pocket money.`, R.quietDays]
+    : ['quiet', '−' + off, `${off} comes off ${nm}’s pocket money. After that it starts fresh.`, r.len];
+  const perk = PERKS.filter(p => p[0] <= st.best).pop();
+  return `<div class="card"><div class="row between"><h3>${now[1] ? names.pay[now[0]] : `${mName(m)}’s logging`}</h3><b>${now[1] && now[1][0] !== '−' ? '+' : ''}${now[1]}</b></div>
+    <div class="meter" style="background:var(--need-bg)"><i class="fill-need" style="width:${Math.min(100, r.on / now[3] * 100)}%"></i></div><div class="row between"><span class="soft">${r.on} of ${now[3]} days</span>${k ? '' : '<button class="link" data-a="rules">All badges</button>'}</div>
+    <p class="soft">${now[2]}</p>${k && perk ? `<p><b>Treat earned at ${perk[0]} days:</b> ${perk[1].replace('your choice', 'her choice').replace('by you', 'by her').replace('Pick', 'She picks')}.</p>` : ''}</div>`;
+}
+function payCard(w) {
+  const b = S.me.allowance, R = REWARDS, n = W().pay, got = {}, half = rs(Math.round(b * R.goalSize)), up = x => signed(Math.round(b * x));
+  Object.keys(w.months).forEach(m => w.months[m].badges.forEach(x => { got[x.k] = mName(mAdd(m, -1)); }));
+  const row = (k, how, amt) => `<div class="badge">${hex(PAY_LOOK[k], !!got[k])}<div style="flex:1"><b>${n[k]}</b><small>${how}${got[k] ? ` Last: ${got[k]}.` : ''}</small></div><b style="white-space:nowrap;color:${amt[0] === '+' ? '#1E6B5C' : '#A8124A'}">${amt}</b></div>`;
+  const st = recordFor();
+  return `<div class="card" id="pay"><h2>Badges worth real money</h2>
+    ${row('full', 'Log every day of a month.', up(R.full))}${row('most', `Log ${R.mostDays} days or more.`, up(R.most))}${row('goal', `Buy a goal of ${half} or more from your ${W().sav}.`, up(R.goal))}${row('quiet', `Log fewer than ${R.quietDays} days.`, up(-R.quiet))}${row('owed', `Spend past your pocket money and ${W().sav}. That part comes off next month.`, `up to ${up(-R.owedMax)}`)}
+    <p class="soft">Settled on the 2nd. Bonuses go into your ${W().sav}. A ${look().off} counts as logged. Nothing is taken off for ${mName(OPENS.slice(0, 7))}, and what you buy never costs you a badge.</p></div>
+    <div class="card"><h2>Treats from Dad</h2>${PERKS.map(p => `<div class="badge ${st.best >= p[0] ? '' : 'locked'}">${hex('#F58BB2', st.best >= p[0])}<div><b>${p[1]}</b><small>${p[0]} days in a row</small></div></div>`).join('')}</div>`;
+}
 function savingsCard(w, name) {
   const past = Object.keys(w.months).filter(m => m < today().slice(0, 7)).reverse(), nm = mName(mAdd(today().slice(0, 7), 1));
-  const done = name ? streakOf(Object.values(S.entries).filter(e => e.p === S.kids[V.kid].id), today()).done : {};
+  const done = name ? recordFor(S.kids[V.kid]).done : {}, pays = (name ? LOOKS[S.kids[V.kid].theme] || LOOKS.garden : look()).w.pay;
   return `<div class="card"><div class="row">${jar(w.pot, 6000)}<div style="display:grid;gap:4px"><h3>${W().Sav}</h3><div class="big left">${rs(w.pot)}</div><p class="soft">${name ? 'Hers to use as she likes.' : w.pot ? 'Yours to use as you like.' : past.length ? 'Empty for now. What you don’t spend goes here.' : `What you don’t spend lands here on 1 ${soon() ? mName(mAdd(OPENS.slice(0, 7), 1)) : nm}.`}</p></div></div>
-    ${past.slice(0, name ? 6 : 3).map(m => `<div class="row between"><span>${mName(m)}${name ? `<small class="soft" style="display:block;font-size:14px">${monthDays(m).filter(d => done[d]).length} of ${mLen(m)} days logged</small>` : ''}</span><b>${w.months[m].saved ? '+' + rs(w.months[m].saved) : w.months[m].out ? '−' + rs(w.months[m].out) : rs(0)}</b></div>`).join('')}</div>`;
+    ${past.slice(0, name ? 6 : 3).map(m => `<div class="row between"><span>${mName(m)}${name ? `<small class="soft" style="display:block;font-size:14px">${monthDays(m).filter(d => done[d]).length} of ${mLen(m)} days logged</small>` : ''}</span><b>${w.months[m].saved ? '+' + rs(w.months[m].saved) : w.months[m].out ? '−' + rs(w.months[m].out) : rs(0)}</b></div>${(w.months[mAdd(m, 1)] || { badges: [] }).badges.filter(b => b.amt > 0).map(b => `<div class="row between"><span class="soft">${pays[b.k]}, ${mName(m)}</span><b>${signed(b.amt)}</b></div>`).join('')}`).join('')}</div>`;
 }
 // One month as a short statement: what came in, what went out, what is left.
 function pocketLedger(w, m) {
   const x = w.months[m]; if (!x) return '';
   const row = (l, v, b) => `<div class="row between">${b ? `<b>${l}</b>` : `<span>${l}</span>`}<b>${v}</b></div>`;
-  return `<div class="card"><h2>Pocket money</h2>${row(`Added on 1 ${mName(m)}`, '+' + rs(x.got))}${row('Spent on extras', x.spent + x.out ? '−' + rs(x.spent + x.out) : rs(0))}${x.out ? row(`Taken from ${W().sav}`, '+' + rs(x.out)) : ''}<hr>${x.past ? row('Past your pocket money', rs(x.past), true) : m < today().slice(0, 7) ? row(`Moved to ${W().sav}`, rs(x.saved), true) : row('Left', rs(x.left), true)}</div>`;
+  return `<div class="card"><h2>Pocket money</h2>${row(`Added on 1 ${mName(m)}`, '+' + rs(x.gross))}${x.badges.filter(b => b.amt < 0).map(b => row(W().pay[b.k], signed(b.amt))).join('')}${row('Spent on extras', x.spent + x.out ? '−' + rs(x.spent + x.out) : rs(0))}${x.out ? row(`Taken from ${W().sav}`, '+' + rs(x.out)) : ''}<hr>${x.past ? row('Past your pocket money', rs(x.past), true) : m < today().slice(0, 7) ? row(`Moved to ${W().sav}`, rs(x.saved), true) : row('Left', rs(x.left), true)}${x.badges.filter(b => b.amt > 0).map(b => row(`${W().pay[b.k]}, to ${W().sav}`, signed(b.amt))).join('')}</div>`;
 }
 
 /* ---------- shared pieces ---------- */
@@ -292,14 +323,11 @@ function moneyCards(months, m, span) {
   Object.keys(months).filter(k => span === 'year' ? k.slice(0, 4) === m.slice(0, 4) : k === m).forEach(k => Object.keys(months[k]).forEach(c => { tot[c] = (tot[c] || 0) + months[k][c]; }));
   const pairs = Object.entries(tot).sort((a, b) => b[1] - a[1]);
   const need = pairs.filter(([c]) => CATS[c].need), want = pairs.filter(([c]) => !CATS[c].need);
-  const n = sum(need.map(p => p[1])), w = sum(want.map(p => p[1])), top = list => Math.max(1, ...list.map(p => p[1]));
+  const w = sum(want.map(p => p[1])), top = Math.max(1, ...want.map(p => p[1]));
   if (!pairs.length) return `<div class="card"><h2>Nothing here yet</h2><p class="soft">Spending shows up as soon as it is logged.</p></div>`;
-  return `<div class="card"><h2>${rs(n + w)} in all</h2>
-      <div class="split" role="img" aria-label="Essentials ${rs(n)}, extras ${rs(w)}">${n ? `<i class="fill-need" style="flex:${n}"></i>` : ''}${w ? `<i class="fill-want" style="flex:${w}"></i>` : ''}</div>
-      <div class="row between"><b class="need">Essentials ${rs(n)}</b><b class="want">Extras ${rs(w)}</b></div></div>
-    <div class="card"><div class="row between"><h2>Extras</h2></div>
-      ${want.length ? barList(want, top(want), 'want') : '<p class="soft">No extras logged.</p>'}</div>
-    <div class="card"><h2>Essentials</h2>${need.length ? barList(need, top(need), 'need') : '<p class="soft">No essentials logged.</p>'}</div>`;
+  // The total is extras only. Essentials are all listed, but never added up.
+  return `<div class="card">${want.length ? `<h2>${rs(w)} on extras</h2>${barList(want, top, 'want')}` : '<h2>No extras yet</h2><p class="soft">They show up here once logged.</p>'}</div>
+    <div class="card"><h2>Essentials</h2><p class="soft">Listed here, but not counted in the total.</p>${need.length ? need.map(([c, a]) => `<div class="row between"><span class="need" style="display:flex;gap:12px;align-items:center">${ICONS[c]}<span style="color:#1B1A3A">${CATS[c].name}</span></span><b>${rs(a)}</b></div>`).join('') : '<p class="soft">None logged.</p>'}</div>`;
 }
 const monthBar = () => {
   const y = V.span === 'year', label = y ? V.month.slice(0, 4) : `${mName(V.month)} ${V.month.slice(0, 4)}`;
@@ -320,12 +348,13 @@ function gardenScreen() {
     ${S.me.role === 'dad' ? '' : `<button class="icon" data-a="settings" aria-label="Settings" style="margin-top:-6px;margin-right:-10px">${ICONS.gear}</button>`}</header></section>
   <section class="panel">
     ${CFG.DEMO && !asIf ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">See Dad’s view</button></div>' : ''}
-    ${w.now && +t.slice(8) <= 3 ? `<div class="card" style="background:#FFD84D"><h2>${rs(w.now.got)} pocket money is in</h2>${was && was.saved ? `<p>The ${rs(was.saved)} you didn’t spend in ${mName(last)} moved to your ${W().sav}.</p>` : ''}</div>` : ''}
+    ${w.now && +t.slice(8) <= 4 ? `<div class="card" style="background:#FFD84D"><h2>${rs(w.now.gross)} pocket money is in</h2>${was && was.saved ? `<p>The ${rs(was.saved)} you didn’t spend in ${mName(last)} moved to your ${W().sav}.</p>` : ''}${w.now.badges.map(b => `<p><b>${W().pay[b.k]}: ${signed(b.amt)}</b> ${b.amt > 0 ? `in your ${W().sav}` : 'this month'}</p>`).join('')}</div>` : ''}
     ${recapDue ? `<button class="btn" style="background:#FFD84D;color:var(--ink)" data-a="recap" data-v="${last}">Your ${mName(last)} recap is ready</button>` : ''}
     ${st.yesterdayOpen ? `<div class="card row between" style="display:flex"><span>Yesterday is still open.</span><button class="link" data-a="log" data-v="${addDays(t, -1)}">Add it</button></div>` : ''}
     ${soon() ? `<div class="card"><h2>${L.opens} on ${shortDay(OPENS)}</h2><p>Log every day from then on, even the days you spend nothing. Three days in a row ${L.first}.</p></div>` : `<div style="display:grid;gap:10px"><button class="btn" data-a="log">${st.today ? 'Log another spend' : L === LOOKS.pets && S.buddy ? `Feed ${esc(S.buddy.n)}: log today’s spending` : 'Log today’s spending'}</button>
     ${st.today ? '' : `<button class="btn alt" data-a="nothing" data-v="${t}">I spent nothing today</button>`}</div>`}
     ${pocketCard(w)}
+    ${monthBadge(w)}
     ${goalCard(w, S.goal)}
     ${buddyCard()}
     ${nudgeOffer()}
@@ -376,15 +405,16 @@ function insight(m) {
   return `<div class="card" style="background:#FFD84D"><h3>${CATS[a.cat].name}, ${a.n} times, about ${rs(Math.round(a.amt / a.n))} each</h3><p>At this pace that’s about ${rs(y)} a year. Same again next month, or change something?</p></div>`;
 }
 const hex = (color, got) => `<svg viewBox="0 0 80 88" aria-hidden="true"><path d="M40 3L76 23V65L40 85L4 65V23Z" fill="${got ? color : '#D9D8EC'}"/>${got ? '<path d="M23 45L35 57L58 32" fill="none" stroke="#1B1A3A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' : '<rect x="28" y="42" width="24" height="19" rx="4" fill="#8B8AA8"/><path d="M32 42V36a8 8 0 0 1 16 0V42" fill="none" stroke="#8B8AA8" stroke-width="4"/>'}</svg>`;
-function treesScreen() {
+function treesScreen(plain) {
   const st = streakOf(Object.values(S.entries), today()), c = challenge(), b = badges();
   return `<section class="hero"><div class="row between"><div><div class="count">${st.cur || Object.keys(st.done).length}</div><h1 style="margin-top:8px">${st.cur || !Object.keys(st.done).length ? `${st.cur === 1 ? 'day' : 'days'} in a row` : 'days logged so far'}</h1></div>${FLAME}</div>
     <p style="color:#D6D4F5">Longest: ${plural(st.best, 'day')}. ${look().stay}</p></section>
   <section class="wrap">
     <div class="card" style="background:#FF8A3D"><b>${W().week}</b><h2>${c.t}</h2><div class="steps">${Array.from({ length: c.n }, (_, i) => `<i class="${i < c.at ? 'on' : ''}"></i>`).join('')}</div><p>${c.at >= c.n ? look().praise : `${c.at} of ${c.n}. ${c.p}`}</p></div>
+    ${plain ? '' : payCard(myMoney())}
     <h2>${look().all}</h2>
     <div class="grove">${look().things.map(t => { const got = t.days <= st.best; return `<div class="tree ${got ? '' : 'locked'}"><svg viewBox="-50 -120 100 124" aria-hidden="true">${treeArt(t)}</svg>${treeName(t)}<small>${got && S.me.german && t.en !== t.de ? t.en : plural(t.days, 'day')}</small></div>`; }).join('')}</div>
-    <div class="card"><div class="row between"><h2>Badges</h2><span class="soft">${b.filter(x => x.got).length} of ${b.length}</span></div>
+    <div class="card"><div class="row between"><h2>Badges to collect</h2><span class="soft">${b.filter(x => x.got).length} of ${b.length}</span></div>
     ${b.map(x => `<div class="badge ${x.got ? '' : 'locked'}">${hex(x.color, x.got)}<div><b>${x.name}</b><small>${x.how}</small></div></div>`).join('')}</div></section>`;
 }
 function maybeScreen() {
@@ -405,7 +435,7 @@ const says = r => [r.label, r.yearly ? `${rs(r.amt)} a year` : '', r.next ? `the
 function dadRegular(k) {
   const list = k.regular || [], total = sum(list.map(perMonth));
   return `<div class="card" style="gap:6px"><div class="row between"><h2>Regular costs</h2>${list.length ? `<span class="soft">${rs(total)} a month</span>` : ''}</div>
-    <p class="soft">These add themselves on the 1st. ${esc(k.name)} doesn’t see the fees on her screen.</p>
+    <p class="soft">These add themselves on the 1st. ${esc(k.name)} sees them too, under Essentials.</p>
     ${REGULAR.map(c => { const r = list.find(x => x.cat === c); return `<div class="entry"><span class="icon tint-need">${ICONS[c]}</span><div>${CATS[c].name}${r && says(r) ? `<small>${esc(says(r))}</small>` : ''}</div>${r ? `<b>${rs(perMonth(r))}</b>` : ''}<button class="icon" data-a="reg" data-v="${c}" aria-label="${r ? 'Change' : 'Set'} ${CATS[c].name}">${r ? ICONS.edit : ICONS.otherneed}</button></div>`; }).join('')}</div>`;
 }
 function openRegular(c, yearly) {
@@ -441,7 +471,7 @@ function dadParks(k) {
 function dadScreen() {
   const k = S.kids[V.kid] || S.kids[0];
   if (!k) return '<section class="wrap"><h1>No one here yet</h1><p>Add the girls in the People tab of the sheet.</p></section>';
-  const w = moneyOf(k.id, k.pocket, k.allowance);
+  const w = moneyOf(k.id, k.pocket, k.allowance, recordFor(k));
   const list = V.span === 'month' ? inMonth(V.month).filter(e => e.p === k.id).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)) : [];
   let last = '';
   return `<section class="wrap">${CFG.DEMO ? '<div class="row between"><span class="soft">Preview with made-up numbers</span><button class="link" data-a="swap">' + esc(demoDad.me.name) + '’s view</button></div>' : ''}<div class="row between"><h1>The girls</h1><button class="icon" data-a="settings" aria-label="Settings">${ICONS.gear}</button></div>
@@ -449,7 +479,7 @@ function dadScreen() {
     <div class="card row between" style="display:flex;background:#221F4F;color:#fff"><div><h2>${plural(k.streak.cur, 'day')} in a row</h2><p style="color:#D6D4F5">${k.streak.today ? 'Logged today' : 'Today is still open'}. Longest: ${k.streak.best}.${k.nudge ? ` Evening reminder ${k.nudge}.` : ''}</p></div><span style="flex:none">${FLAME}</span></div>
     ${soon() ? `<div class="card"><p>Logging opens for everyone on ${shortDay(OPENS)}.</p></div>` : `<button class="btn" data-a="log">Add an essential for ${esc(k.name)}</button>`}
     ${nudgeOffer()}
-    ${pocketCard(w, k.name)}${savingsCard(w, k.name)}${goalCard(w, k.goal, k.name)}
+    ${pocketCard(w, k.name)}${monthBadge(w, k)}${savingsCard(w, k.name)}${goalCard(w, k.goal, k.name)}
     ${dadParks(k)}
     ${dadRegular(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span)}
@@ -483,7 +513,7 @@ function logHtml() {
     : head(`${rs(+f.s)} on what?`) + `<label>Note (optional)<input type="text" id="note" maxlength="60" autocomplete="off" value="${esc(f.note)}"></label>
       ${f.edit ? `<label>Friends paid me back (rupees)<input type="number" id="back" inputmode="decimal" min="0" max="${+f.s}" step="any" value="${esc(f.back)}"></label><p id="backErr" role="alert" hidden>That’s more than you spent.</p><button class="btn" data-a="cat" data-v="${f.cat}">Save changes</button>` : ''}
       ${dad ? `<div class="cats">${DAD_CATS.map(travel(kid)).map(cat).join('')}</div>` : `
-      <h3 class="need">Essentials</h3><div class="cats">${['metro', 'ride', 'lunch', 'toiletries', 'stationery', 'health', 'books', 'otherneed'].map(travel(S.me)).map(cat).join('')}</div>
+      <h3 class="need">Essentials</h3><div class="cats">${['metro', 'ride', 'lunch', 'toiletries', 'stationery', 'health', 'books', 'allen', 'otherneed'].map(travel(S.me)).map(cat).join('')}</div>
       <h3 class="want">Extras</h3>${+f.s > 200 && !f.maybe && !f.edit ? `<div class="card" style="background:#FFD84D"><b>Not bought it yet?</b><p>An extra of ${rs(+f.s)} ${W().isHeld} for ${plural(waitDays(+f.s), 'day')} first.</p><button class="btn" data-a="parkit">${W().instead}</button></div>` : ''}<div class="cats">${['food', 'shopping', 'cosmetics', 'dresses', 'fun', 'gifts', 'otherwant'].map(cat).join('')}</div>`}`) + `</div>`;
 }
 const openSheet = () => { const s = $('#sheet'); if (!s.open) s.showModal(); s.scrollTop = 0; };
@@ -594,15 +624,16 @@ function bubbles(list) {
 }
 function openRecap(m) {
   const list = inMonth(m), st = streakOf(Object.values(S.entries), today()), days = monthDays(m), logged = days.filter(d => st.done[d]).length;
-  const needs = sum(list.filter(e => !isWant(e) && e.by !== 'auto').map(e => e.amt)), paid = sum(list.filter(e => e.by === 'auto').map(e => e.amt)), wants = wantsIn(m), top = topWant(m), nm = mAdd(m, 1), so = m === today().slice(0, 7) ? ' so far' : '';
+  const wants = wantsIn(m), top = topWant(m), nm = mAdd(m, 1), so = m === today().slice(0, 7) ? ' so far' : '';
   const wk = DAYS.map((_, i) => sum(list.filter(e => isWant(e) && dow(e.d) === i).map(e => e.amt))), hi = wk.indexOf(Math.max(...wk)), q = quietDays(days);
   const share = top[0] ? top[0].amt / wants : 0, sky = skyFor(12);
   const say = share > .62 ? `Most of your extras were ${CATS[top[0].cat].name.toLowerCase()}` : share > .45 ? `About half your extras were ${CATS[top[0].cat].name.toLowerCase()}` : top[0] ? `Your biggest extra was ${lower(top[0].cat)}` : '';
   const s = [];
   s.push(['#BDE4FF', `<h2>${look().month(mName(m))}${so}</h2><p>${plural(logged, 'day')} logged out of ${so ? +today().slice(8) : days.length}.</p><div style="margin:0 -24px">${gardenArt({ days: bed(m).map(d => Object.assign({}, d, { fresh: false })), best: st.best, next: null, sky, pets: look() === LOOKS.pets, buddy: S.buddy && look() === LOOKS.pets ? Object.assign(buddyNow(), { still: true, mood: 'happy' }) : null, still: true }).replace(/role="button" tabindex="0" data-a="day" data-v="[^"]*"/g, 'role="img"')}</div>`]);
-  s.push(['#A6E3BE', `<h2>${needs + wants ? `${Math.round(needs / (needs + wants) * 100)}% of what you logged was essentials` : 'No spending logged'}</h2><p>Getting to school, eating lunch, staying well. That part is just life.${paid ? ` Another ${rs(paid)} in regular costs was already taken care of.` : ''}</p>
-    <div class="split" style="height:200px"><i class="fill-need" style="flex:${needs || .01}"></i><i class="fill-want" style="flex:${wants || .01}"></i></div>
-    <div class="row between"><b class="big" style="font-size:24px">Essentials<br>${rs(needs)}</b><b class="big" style="font-size:24px;text-align:end">Extras<br>${rs(wants)}</b></div>`]);
+  const w = myMoney(), x1 = w.months[m];
+  if (x1) s.push(['#A6E3BE', `<h2>${wants ? `${rs(wants)} on extras${so}` : `No extras${so || ' this month'}`}</h2><p>${x1.past ? 'That went past your pocket money.' : x1.out ? `Your ${rs(x1.got)} pocket money, and ${rs(x1.out)} from your ${W().sav}.` : `Out of ${rs(x1.got)} pocket money.`} Essentials aren’t counted. They’re just life.</p>
+    <div class="split" style="height:200px"><i class="fill-want" style="flex:${wants || .01}"></i><i class="fill-need" style="flex:${x1.left || .01}"></i></div>
+    <div class="row between"><b class="big" style="font-size:24px">Extras<br>${rs(wants)}</b><b class="big" style="font-size:24px;text-align:end">Not spent<br>${rs(x1.left)}</b></div>`]);
   if (top[0]) {
     s.push(['#FFD84D', `<h2>${say}</h2>${bubbles(top.slice(0, 3))}`]);
     const wd = list.filter(isWant), seenDays = days.filter(d => st.done[d]).length, onHi = new Set(wd.filter(e => dow(e.d) === hi).map(e => e.d)).size;
@@ -610,8 +641,9 @@ function openRecap(m) {
     const y = yearPace(top[0], m), n = Math.min(top[0].n, 40);
     if (y) s.push(['#FFD9E6', `<h2>${rs(y)} a year on ${lower(top[0].cat)}, at this pace</h2><svg viewBox="0 0 342 ${Math.ceil(n / 8) * 48 + 8}" role="img" aria-label="${top[0].n} ${look().mark}, one for each time">${Array.from({ length: n }, (_, i) => `<g transform="translate(${28 + (i % 8) * 41} ${48 + Math.floor(i / 8) * 48}) scale(1.15)">${look().marks[top[0].cat].art}</g>`).join('')}</svg><p>That’s ${top[0].n} times this month, at about ${rs(Math.round(top[0].amt / top[0].n))} each.</p><p>Same again next month, or change something? Either is fine. It’s your call.</p>`]);
   }
-  const w = myMoney(), x1 = w.months[m];
   if (x1) s.push(['#BFE8D8', `<h2>${so ? `${rs(x1.left)} of your pocket money is left` : x1.saved ? `${rs(x1.saved)} moved to your ${W().sav}` : 'Nothing left over this time'}</h2><div style="display:grid;justify-items:center">${jar(x1.pot + (so ? x1.left : 0), 6000).replace('class="jar"', 'style="width:190px;display:block"')}</div><p>${so ? W().would(rs(x1.pot + x1.left)) : `You have ${rs(x1.pot)} saved${x1.out ? `, after using ${rs(x1.out)}` : ''}. It’s yours to use as you like.`}</p>${!so && x1.saved ? `<p>The same every month would make ${rs(x1.saved * 12)} in a year.</p>` : ''}`]);
+  const won = x1 && !so ? rewardsOf(live(), st, m, x1.gross, x1.past, m === firstMonth(live()), today()) : [];
+  if (won.length) s.push(['#FFE27A', `<h2>${W().pay[won[0].k]}</h2><div style="display:grid;justify-items:center">${hex(won[0].amt > 0 ? '#fff' : PAY_LOOK[won[0].k], won[0].amt > 0).replace('<svg', '<svg style="width:150px"')}</div>${won.map(b => `<div class="row between"><b>${W().pay[b.k]}</b><b class="big" style="font-size:24px">${signed(b.amt)}</b></div>`).join('')}<p>${won.some(b => b.amt > 0) ? `Bonuses land in your ${W().sav} on 2 ${mName(nm)}. ` : ''}${won.some(b => b.amt < 0) ? `What comes off is taken once, from ${mName(nm)}’s pocket money. Then it starts fresh.` : ''}</p>`]);
   s.push(['#C9D4FF', `<h2>${plural(q, 'day')} with no extras</h2><svg viewBox="0 0 342 ${Math.max(1, Math.ceil(q / 8)) * 48 + 8}" role="img" aria-label="${q} ${look().mark}">${Array.from({ length: q }, (_, i) => `<g transform="translate(${28 + (i % 8) * 41} ${48 + Math.floor(i / 8) * 48}) scale(1.15)">${look().marks.quiet.art}</g>`).join('')}</svg><p>${look().each} Your longest streak is ${plural(st.best, 'day')}.</p>`]);
   const cut = top.find(t => t.cat !== 'food'), x = cut ? Math.max(50, Math.floor(cut.amt * .8 / 50) * 50) : 0, p = S.picks[nm] || {};
   const opt = (k, l, c, v) => `<button class="pick" data-a="pick" data-v="${nm}|${k}|${c || ''}|${v || ''}" aria-pressed="${p.k === k}">${l}</button>`;
@@ -672,7 +704,8 @@ function openTour() {
     shots.pocket = shot(`<section class="wrap">${pocketCard(myMoney())}${goalCard(myMoney(), S.goal)}${savingsCard(myMoney())}</section>`, 0, 'garden');
     shots.money = shot(moneyScreen(), 0, 'money');
     shots.maybe = shot(maybeScreen(), 402, 'maybe');
-    shots.trees = shot(treesScreen(), 0, 'trees');
+    shots.trees = shot(treesScreen(true), 0, 'trees');
+    shots.pay = shot(`<section class="wrap">${payCard(myMoney())}</section>`, 0, 'trees');
     const top = topWant('2027-02');
     shots.recap = shot(`<div style="background:#FFD84D;padding:40px 24px 600px;display:grid;gap:20px"><h2 style="font-size:38px;line-height:1.03">Your biggest extra was ${lower(top[0].cat)}</h2>${bubbles(top.slice(0, 3)).replace('<svg', '<svg style="display:block;width:100%"')}</div>`, 0);
   } finally { asIf = null; S = real; V = seen; }
@@ -680,11 +713,12 @@ function openTour() {
     ['#BDE4FF', `<h2>${L.w.hello(esc(me.name))}</h2><p>${L.welcome}</p>${shots.garden}`, 'tour'],
     ['#FFD84D', `<h2>Log it in seconds</h2><p>Type the amount, then tap what it was for. Spent nothing? That counts too.</p>${shots.log}`, 'tour'],
     ['#BFE8D8', `<h2>${rs(me.allowance)} on the 1st of every month</h2><p>That’s your pocket money for extras. Whatever you don’t spend moves to your ${L.w.sav}, and it’s yours to use as you like.</p>${shots.pocket}`, 'tour'],
-    ['#FFE27A', `<h2>Why save some?</h2><p>Small amounts add up. Here’s a year of putting some aside each month.</p><div class="week" style="grid-template-columns:repeat(3,1fr);gap:12px;font-size:14px">${[300, 500, 1000].map(n => `<div>${rs(n * 12)}<i style="height:${n / 1000 * 140}px;background:#1E6B5C;border-radius:12px 12px 0 0"></i>${rs(n)} a month</div>`).join('')}</div>
-      <p><b>Bigger things.</b> Choose a goal and the app shows when you could have it.</p><p><b>Your call.</b> It’s your money, so you choose what it’s for.</p><p><b>Ready for surprises.</b> You already have something put by when one comes up.</p>`],
-    ['#A6E3BE', `<h2>${L.w.tMoney}</h2><p>Essentials are green, extras are pink. Tap back to compare earlier months.</p>${shots.money}`, 'tour'],
+    ['#FFE27A', `<h2>Why save some?</h2><p>Small amounts add up. Here’s a year of putting some aside each month.</p><div class="week" style="grid-template-columns:repeat(3,1fr);gap:12px;font-size:14px;height:auto">${[300, 500, 1000].map(n => `<div>${rs(n * 12)}<i style="height:${n / 1000 * 90}px;background:#1E6B5C;border-radius:12px 12px 0 0"></i>${rs(n)} a month</div>`).join('')}</div>
+      <p><b>Bigger things.</b> Choose a goal and the app shows when you could have it.</p><p><b>Your call.</b> It’s your money, so you choose what it’s for.</p>`],
+    ['#A6E3BE', `<h2>${L.w.tMoney}</h2><p>The total counts only your extras. Essentials are listed below it. Tap back to compare months.</p>${shots.money}`, 'tour'],
     ['#FFD9E6', `<h2>${L.w.tPark}</h2><p>Small things wait a day, big ones a week. Then decide if you still want it.</p>${shots.maybe}`, 'tour'],
     ['#C9D4FF', `<h2>${L.streak}</h2><p>${L.streakSays}</p>${shots.trees}`, 'tour'],
+    ['#FFE27A', `<h2>Badges worth real money</h2><p>Log every day of a month and ${rs(Math.round(me.allowance * REWARDS.full))} goes into your ${L.w.sav}. Some badges cost a little, so take a look.</p>${shots.pay}`, 'tour'],
     ['#FFB98C', `<h2>${L.w.tBack}</h2><p>A short recap shows what you spent on, what you saved and one thing to try next.</p>${shots.recap}`, 'tour'],
     ['#BDE4FF', `<h2>${soon() ? `${L.opens} on ${shortDay(OPENS)}` : L.ready}</h2><p>${soon() ? 'Log every day from then on, even the days you spend nothing.' : 'Log something today, even if you spent nothing.'}</p>${dad ? '' : tourNudge()}<svg viewBox="0 0 342 210" aria-hidden="true"><path d="M0 150C80 120 200 160 342 128V210H0Z" fill="#5FBB7C"/><g transform="translate(90 146)">${treeArt(L.things[1])}</g><g transform="translate(250 144) scale(.9)">${treeArt(L.things[L === LOOKS.pets ? 0 : 8])}</g>${['food', 'quiet', 'shopping', 'fun', 'quiet', 'gifts'].map((f, i) => `<g transform="translate(${30 + i * 56} ${190 - i % 2 * 12}) scale(1.200)">${L.marks[f].art}</g>`).join('')}</svg>`]
   ];
@@ -713,7 +747,7 @@ function draw() {
   const app = $('#app');
   if (!S.me) { app.innerHTML = joinScreen(); return; }
   if (S.me.role === 'dad') { app.innerHTML = dadScreen(); return; }
-  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: treesScreen, maybe: maybeScreen }[V.tab]() + navBar(V.tab);
+  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen }[V.tab]() + navBar(V.tab);
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
@@ -735,7 +769,7 @@ const ACT = {
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
   nudgeon: nudgeOn, nudgeoff: () => nudgeOff(), nudgeno: () => { S.nudgeNo = true; save(); draw(); toast('You can turn it on later in Settings.'); },
   tour: () => { closeAll(); openTour(); }, alerts: v => { S.outAlerts = v; save(); sync(); settingsSheet(); }, goal: goalSheet, goalgone: () => { S.goal = null; keepState(); closeAll(); draw(); toast('Goal removed. Your savings stay as they are.'.replace('savings stay as they are', W().sav + ' stays as it is')); },
-  goalbuy: () => { const g = S.goal; openLog(today(), g.amt, null, g.n); V.draft.pot = true; V.draft.goal = true; }, goalfrom: id => { const x = S.parks[id]; goalSheet(null, null, { n: x.name, amt: x.amt, per: '' }); }, play: playWith, petpet: (v, el) => trick(el, v), choose: () => { V.pick = null; chooseSheet(); }, pet: k => { keepPet(); V.pick.k = k; chooseSheet(); }, settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
+  goalbuy: () => { const g = S.goal; openLog(today(), g.amt, null, g.n); V.draft.pot = true; V.draft.goal = true; }, goalfrom: id => { const x = S.parks[id]; goalSheet(null, null, { n: x.name, amt: x.amt, per: '' }); }, rules: () => { V.tab = 'trees'; draw(); const p = $('#pay'); if (p) p.scrollIntoView(); }, play: playWith, petpet: (v, el) => trick(el, v), choose: () => { V.pick = null; chooseSheet(); }, pet: k => { keepPet(); V.pick.k = k; chooseSheet(); }, settings: settingsSheet, recap: openRecap, reel: v => reelBy(+v),
   pick: v => { const p = v.split('|'); S.picks[p[0]] = { k: p[1], cat: p[2], x: +p[3] }; keepState(); document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
