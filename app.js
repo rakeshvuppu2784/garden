@@ -133,10 +133,10 @@ function resync() {
   return sync();
 }
 async function syncOnce() {
-  const ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
+  const code = S.code, ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
   const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentAlerts = S.outAlerts, sentOk = Object.assign({}, S.outOk);
   try {
-    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk), trouble: S.trouble || '' }) });
+    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk), trouble: S.trouble || '' }) });
     let r;
     // a phone's first try sometimes drops, so a lost connection gets one more go
     try { r = await ask(); } catch (e) { if (ctl.signal.aborted) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await ask(); }
@@ -144,7 +144,9 @@ async function syncOnce() {
     try { j = JSON.parse(text); } catch (e) { throw new Error('page ' + r.status); }
     if (ctl.signal.aborted) throw new Error('late');
     if (!j.ok) throw Object.assign(new Error(j.error || 'server'), { why: j.why });
-    S.trouble = '';
+    // never let one girl's unsent entries go out under someone else's code
+    if (S.me && j.me.id !== S.me.id) throw new Error('someone else');
+    S.trouble = ''; S.code = code;
     Object.keys(sent).forEach(id => { if (S.out[id] === sent[id]) delete S.out[id]; });
     const next = {};
     j.entries.forEach(e => { next[e.id] = e; });
@@ -183,6 +185,18 @@ async function syncOnce() {
   } finally {
     clearTimeout(limit);
   }
+}
+
+/* ---------- a phone that has lost its code ---------- */
+const lost = () => !CFG.DEMO && !asIf && !!S.me && !S.code;
+const againCard = () => !lost() ? '' : `<form class="card" id="again" style="background:#4A2B1D"><h2>Type your code again</h2><p>This phone lost it, so nothing is being saved to the family sheet.${unsent() ? ' What you logged is still here and goes through as soon as you do this.' : ''}</p><label>Your code<input type="text" id="againCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label><p id="againErr" role="alert"></p><button class="btn">Save and sync</button></form>`;
+async function rejoin(btn) {
+  const code = $('#againCode').value.trim().toUpperCase(); btn.disabled = true; $('#againErr').textContent = 'Checking, about 10 seconds…';
+  S.code = code; let ok = await resync();
+  while (busy) ok = await busy;
+  if (ok) { S.code = code; save(); draw(); toast('Synced.'); return; }
+  S.code = ''; btn.disabled = false;
+  if ($('#againErr')) $('#againErr').textContent = V.err === 'code' ? 'That code doesn’t match. Check it with Dad.' : /someone else/.test(V.why) ? `That code belongs to someone else. Use ${S.me.name}’s.` : V.why;
 }
 
 /* ---------- the evening reminder ---------- */
@@ -677,7 +691,7 @@ function daySheet(d) {
 function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length + (S.outState ? 1 : 0) + Object.keys(S.outReg).length + Object.keys(S.outOk).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    <div class="card" id="saving"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'change')} waiting to sync.${V.err ? ' ' + V.why : ''} Saved on this phone until then.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
+    <div class="card" id="saving"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : lost() ? 'This phone lost its code. Tap Sync now to type it again.' : wait ? `${plural(wait, 'change')} waiting to sync.${V.err ? ' ' + V.why : ''} Saved on this phone until then.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${nudgeCard()}
     <button class="btn line" data-a="tour">${dad ? 'See the girls’ welcome tour' : 'See the welcome tour'}</button>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
@@ -829,9 +843,10 @@ const navBar = on => `<nav aria-label="Main">${[look().tabs[0], ['money', 'Money
 function draw() {
   const app = $('#app');
   if (!S.me) { app.innerHTML = joinScreen(); return; }
-  if (S.me.role === 'dad') { app.innerHTML = dadScreen(); return; }
+  if (S.me.role === 'dad') { app.innerHTML = dadScreen(); if (lost()) app.querySelector('.wrap').insertAdjacentHTML('afterbegin', againCard()); return; }
   if (toPetPage()) return;
   app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen }[V.tab]() + navBar(V.tab);
+  if (lost()) { app.querySelector('.panel, .wrap').insertAdjacentHTML('afterbegin', againCard()); }
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
@@ -860,8 +875,8 @@ const ACT = {
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
-  syncnow: async (v, el) => { if (el) { el.disabled = true; el.textContent = 'Syncing, about 10 seconds…'; } const ok = await resync(); if (!$('#saving')) return; settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outAlerts = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
+  syncnow: async (v, el) => { if (lost()) { closeAll(); V.tab = 'garden'; draw(); $('#again').scrollIntoView({ block: 'center' }); $('#againCode').focus({ preventScroll: true }); return; } if (el) { el.disabled = true; el.textContent = 'Syncing, about 10 seconds…'; } const ok = await resync(); if (!$('#saving')) return; settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
+  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); if (stop) stop.abort(); stop = null; S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outAlerts = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(S.entries).filter(e => !e.del && e.p === S.kids[0].id)), goal: demoDad.goal, streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
@@ -892,6 +907,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
+  if (ev.target.id === 'again') return rejoin(ev.target.querySelector('button'));
   if (ev.target.id === 'goalForm') { const n = $('#gName').value.trim(), amt = +$('#gAmt').value, per = +$('#gPer').value; if (!n || !(amt > 0) || !(per > 0)) return; S.goal = { n, amt, per }; keepState(); closeAll(); V.tab = 'garden'; draw(); toast(`Saving for ${n}.`); return; }
   if (ev.target.id === 'buddyForm') { keepPet(); const n = V.pick.n.trim(); if (!n) return; const first = !S.buddy; S.buddy = { k: V.pick.k, n }; V.pick = null; keepState(); closeAll(); draw(); if (first) playWith(); return; }
   if (ev.target.id === 'regForm') { const n = +$('#regAmt').value; if (n > 0 && n <= 2000000) setRegular(n); return; }
@@ -902,8 +918,10 @@ document.addEventListener('submit', async ev => {
     V.park = null; putPark(x); draw(); toast(`${W().held} for ${plural(waitDays(x.amt), 'day')}.`);
   } else if (ev.target.id === 'join') {
     const btn = ev.target.querySelector('button'); btn.disabled = true; $('#joinErr').textContent = 'Checking…';
-    S.code = $('#code').value.trim().toUpperCase();
-    if (!await sync()) { S.code = ''; btn.disabled = false; $('#joinErr').textContent = V.err === 'code' ? 'That code doesn’t match. Check it with Dad.' : 'Couldn’t reach the family sheet. Check your internet and try again.'; }
+    const code = S.code = $('#code').value.trim().toUpperCase();
+    let ok = await sync();
+    while (busy) ok = await busy; // leaving the app for a moment starts the check again
+    if (S.me) { S.code = code; save(); } else if (!ok) { S.code = ''; btn.disabled = false; $('#joinErr').textContent = V.err === 'code' ? 'That code doesn’t match. Check it with Dad.' : 'Couldn’t reach the family sheet. Check your internet and try again.'; }
   }
 });
 
