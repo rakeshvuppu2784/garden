@@ -136,10 +136,15 @@ async function syncOnce() {
   const ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
   const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentAlerts = S.outAlerts, sentOk = Object.assign({}, S.outOk);
   try {
-    const r = await fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk) }) });
-    const j = await r.json();
+    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk), trouble: S.trouble || '' }) });
+    let r;
+    // a phone's first try sometimes drops, so a lost connection gets one more go
+    try { r = await ask(); } catch (e) { if (ctl.signal.aborted) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await ask(); }
+    const text = await r.text(); let j;
+    try { j = JSON.parse(text); } catch (e) { throw new Error('page ' + r.status); }
     if (ctl.signal.aborted) throw new Error('late');
-    if (!j.ok) throw new Error(j.error || 'server');
+    if (!j.ok) throw Object.assign(new Error(j.error || 'server'), { why: j.why });
+    S.trouble = '';
     Object.keys(sent).forEach(id => { if (S.out[id] === sent[id]) delete S.out[id]; });
     const next = {};
     j.entries.forEach(e => { next[e.id] = e; });
@@ -170,7 +175,10 @@ async function syncOnce() {
   } catch (e) {
     if (stop !== ctl) return false; // a newer sync has taken over
     V.err = e.message === 'code' ? 'code' : 'offline';
-    V.why = e.name === 'AbortError' || e.message === 'late' ? 'Google didn’t answer within 30 seconds.' : e.message === 'server' ? 'The family sheet had a problem. Tell Dad.' : 'This phone couldn’t connect to Google. Try mobile data instead of Wi-Fi, or the other way round.';
+    const detail = [e.name, e.message, e.why].filter(Boolean).join(': ').slice(0, 160);
+    S.trouble = `${today()} ${new Date().toTimeString().slice(0, 5)} ${detail}`; save(); // sent along once a sync gets through
+    V.why = e.name === 'AbortError' || e.message === 'late' ? 'Google didn’t answer within 30 seconds.' : e.message === 'server' ? 'The family sheet had a problem.' : /^page/.test(e.message) ? 'Google sent back a web page instead of an answer.' : 'This phone couldn’t connect to Google. Try mobile data instead of Wi-Fi, or the other way round.';
+    V.why += ` (${detail})`;
     return false;
   } finally {
     clearTimeout(limit);
