@@ -110,15 +110,35 @@ function log(cat, amt, d, note, pot) {
   return { e, tree, st };
 }
 const keepState = () => { S.outState = Date.now(); save(); sync(); };
-let busy = false, again = false;
-async function sync() {
-  if (CFG.DEMO || !S.code || !CFG.API) return;
-  if (busy) { again = true; return; }
-  busy = true;
+// One sync at a time. An iPhone can freeze a request when the app is put away, so each has a time limit,
+// and coming back to the app drops a frozen one and starts afresh. Sending an entry twice is harmless: the sheet matches its id.
+let busy = null, again = false, stop = null, retry;
+const unsent = () => Object.keys(S.out).length + Object.keys(S.outParks).length + Object.keys(S.outReg).length + Object.keys(S.outOk).length + (S.outState ? 1 : 0);
+function sync() {
+  if (CFG.DEMO || !S.code || !CFG.API) return Promise.resolve();
+  if (busy) { again = true; return busy; }
+  clearTimeout(retry);
+  const mine = busy = syncOnce().then(ok => {
+    if (busy !== mine) return ok;
+    busy = null;
+    if (again) { again = false; return sync(); }
+    if (ok === false && V.err !== 'code' && unsent()) retry = setTimeout(sync, 20000);
+    return ok;
+  });
+  return mine;
+}
+function resync() {
+  if (stop) stop.abort();
+  busy = null; again = false;
+  return sync();
+}
+async function syncOnce() {
+  const ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
   const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentAlerts = S.outAlerts, sentOk = Object.assign({}, S.outOk);
   try {
-    const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk) }) });
+    const r = await fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code: S.code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk) }) });
     const j = await r.json();
+    if (ctl.signal.aborted) throw new Error('late');
     if (!j.ok) throw new Error(j.error || 'server');
     Object.keys(sent).forEach(id => { if (S.out[id] === sent[id]) delete S.out[id]; });
     const next = {};
@@ -148,11 +168,12 @@ async function sync() {
     }
     return true;
   } catch (e) {
+    if (stop !== ctl) return false; // a newer sync has taken over
     V.err = e.message === 'code' ? 'code' : 'offline';
+    V.why = e.name === 'AbortError' || e.message === 'late' ? 'Google didn’t answer within 30 seconds.' : e.message === 'server' ? 'The family sheet had a problem. Tell Dad.' : 'This phone couldn’t connect to Google. Try mobile data instead of Wi-Fi, or the other way round.';
     return false;
   } finally {
-    busy = false;
-    if (again) { again = false; sync(); }
+    clearTimeout(limit);
   }
 }
 
@@ -580,7 +601,9 @@ let toastTimer;
 function toast(text, undo) {
   const t = $('#toast');
   t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo" data-v="${esc(undo)}">Undo</button>` : ''}`;
-  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+  t.hidden = false;
+  if (t.showPopover) { t.popover = 'manual'; try { t.hidePopover(); } catch (e) {} try { t.showPopover(); } catch (e) {} } // above an open sheet
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
 function finish(cat, amt, d, note, pot) {
   const dad = S.me.role === 'dad';
@@ -646,7 +669,7 @@ function daySheet(d) {
 function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length + (S.outState ? 1 : 0) + Object.keys(S.outReg).length + Object.keys(S.outOk).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    <div class="card"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'entry').replace('entrys', 'entries')} waiting to sync.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
+    <div class="card" id="saving"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : wait ? `${plural(wait, 'change')} waiting to sync.${V.err ? ' ' + V.why : ''} Saved on this phone until then.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
     ${nudgeCard()}
     <button class="btn line" data-a="tour">${dad ? 'See the girls’ welcome tour' : 'See the welcome tour'}</button>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
@@ -829,7 +852,7 @@ const ACT = {
   parkit: () => { keepNote(); V.park = { name: V.draft.note, amt: +V.draft.s }; closeAll(); V.tab = 'maybe'; draw(); scrollTo(0, 0); $('#mName').focus(); },
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
-  syncnow: async () => { const ok = await sync(); settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
+  syncnow: async (v, el) => { if (el) { el.disabled = true; el.textContent = 'Syncing, about 10 seconds…'; } const ok = await resync(); if (!$('#saving')) return; settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
   leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outAlerts = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(S.entries).filter(e => !e.del && e.p === S.kids[0].id)), goal: demoDad.goal, streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
@@ -880,8 +903,8 @@ if (CFG.DEMO) [S, demoDad] = CFG.DEMO({ today, dow, mAdd }); // sample data, onl
 draw();
 sync();
 let shown = today();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (shown !== today()) { shown = today(); V.month = shown.slice(0, 7); if (!$('dialog[open]')) draw(); } sync(); } });
-addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (shown !== today()) { shown = today(); V.month = shown.slice(0, 7); if (!$('dialog[open]')) draw(); } resync(); } });
+addEventListener('online', resync);
 if (!CFG.DEMO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!CFG.DEMO && canNudge) navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(x => { V.sub = x; if (!x && S.nudge && S.nudge.on && !$('dialog[open]')) draw(); }).catch(() => {});
 }
