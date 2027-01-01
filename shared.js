@@ -85,11 +85,25 @@ function streakOf(entries, today) {
   return s;
 }
 
-// Totals by month and category.
+// Essentials a girl logs wait for Dad's OK, except these, up to the limit. Money itself is never blocked.
+var AUTO_OK = { metro: { per: 7, max: 2500 }, ride: { per: 10, max: 500 }, lunch: { per: 7, max: 3599 } }; // per: 7 is a month, 10 is a day
+// For one girl's entries: the ids still waiting.
+function waitingOf(entries) {
+  var used = {}, wait = {};
+  entries.filter(function (e) { return !e.del && e.by === 'self' && e.cat !== 'none' && CATS[e.cat] && CATS[e.cat].need && e.ok !== 'yes'; })
+    .sort(function (a, b) { return a.d + a.c + a.id < b.d + b.c + b.id ? -1 : 1; })
+    .forEach(function (e) {
+      var rule = AUTO_OK[e.cat], key = rule && e.cat + e.d.slice(0, rule.per), sum = (used[key] || 0) + e.amt;
+      if (rule && sum <= rule.max) used[key] = sum; else wait[e.id] = true;
+    });
+  return wait;
+}
+
+// Totals by month and category. Essentials still waiting for Dad are left out.
 function totalsOf(entries) {
-  var months = {};
+  var months = {}, wait = waitingOf(entries);
   entries.forEach(function (e) {
-    if (e.del || !CATS[e.cat] || e.cat === 'none') return;
+    if (e.del || !CATS[e.cat] || e.cat === 'none' || wait[e.id]) return;
     var m = e.d.slice(0, 7);
     if (!months[m]) months[m] = {};
     months[m][e.cat] = (months[m][e.cat] || 0) + e.amt;
