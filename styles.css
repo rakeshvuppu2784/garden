@@ -211,7 +211,7 @@ input[type=text],input[type=number]{height:50px;border:2px solid var(--line);bor
 hr{border:0;border-top:2px solid var(--line);margin:0;width:100%}
 
 /* Dad's side */
-.fill-me{background:#6F86F0}.fill-girls{background:#D08A1E}
+.fill-me{background:#6F86F0}.fill-girls{background:#D08A1E}.fill-extra{background:#D9548A}
 .tint-me{background:#2C3263;color:#B9C4FF}.tint-girls{background:#45331A;color:#F2BE6A}
 .key{display:flex;align-items:center;gap:10px}.key i{width:14px;height:14px;border-radius:4px}
 .hbar{width:100%;text-align:start;font-weight:600;min-height:44px}.hline{width:100%;text-align:start;min-height:44px}
@@ -219,3 +219,5 @@ hr{border:0;border-top:2px solid var(--line);margin:0;width:100%}
 input[type=date],select{height:50px;border:2px solid var(--line);border-radius:14px;padding:0 10px;background:var(--card);color:var(--ink);font:600 16px Figtree,system-ui,sans-serif;width:100%}
 #hday{flex:1;width:auto;height:44px}
 #herr,#berr,#hjoinErr{color:#FFB39A;font-weight:600}
+
+.lines{display:grid}.lines .row{min-height:40px}.lines .hline span{text-decoration:underline;text-decoration-color:#5A568F;text-underline-offset:4px}

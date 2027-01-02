@@ -18,16 +18,17 @@ window.HOME = (K => {
     deposit: I('<path d="M3 9l9-5l9 5ZM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>'), keep: I('<path d="M4 8h16v12H4ZM4 8l3-4h10l3 4M12 12v4"/>'),
     cardbill: I('<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M3 10h18M7 15h4"/>'), own: I('<path d="M4 8h15l-4-4M20 16H5l4 4"/>'), topup: I('<path d="M4 7h14a2 2 0 0 1 2 2v9H4ZM4 7l11-3v3M16 13h.01"/>'), logged: ICONS.pets, salary: I('<path d="M12 4v11M7 11l5 5l5-5M4 20h16"/>'), unsorted: I('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500c0-3.500 5-3.500 5 0c0 2-2.500 2-2.500 4M12 17h.01"/>')
   };
-  X.refund = X.got = X.salary;
+  X.refund = X.got = X.meal = X.salary;
   const cats = kind => kind === 'moved' ? ['cardbill', 'own', 'topup', 'logged', 'refund', 'got'] : Object.keys(HOMECATS).filter(c => HOMECATS[c].kind === kind && c !== 'unsorted');
-  const cname = c => (HOMECATS[c] || HOMECATS.misc).name, kindOf = c => (HOMECATS[c] || HOMECATS.misc).kind, tabOf = c => ['refund', 'in'].includes(kindOf(c)) ? 'moved' : kindOf(c);
+  const cname = c => (HOMECATS[c] || HOMECATS.misc).name, kindOf = c => (HOMECATS[c] || HOMECATS.misc).kind, tabOf = c => ['refund', 'in', 'meal'].includes(kindOf(c)) ? 'moved' : kindOf(c);
   const now = () => payMonth(today(), paydaysIn(spends())), first = START.slice(0, 7);
   const monthFor = e => { const b = e.bill && L.bills[e.bill] && !L.bills[e.bill].del ? L.bills[e.bill] : null, p = paydaysIn(spends()); return b ? billMonth(b, e.d, p) : payMonth(e.d, p); };
   const rateAt = (b, d) => billRate(b, billMonth(b, d, paydaysIn(spends())));
   const spends = () => Object.values(L.spends).filter(e => !e.del), bills = () => Object.values(L.bills).filter(b => !b.del);
   const girls = () => K.live().filter(e => e.cat !== 'none' && CATS[e.cat]);
-  const hers = () => girlsPaid(spends(), girls()); // payments in the bank emails that a girl logged herself
-  const toSort = () => { const h = hers(); return spends().filter(e => e.cat === 'unsorted' && !e.bill && !h[e.id]).sort((a, b) => a.d < b.d ? 1 : -1); };
+  const off = () => cancelledIn(spends()), standing = () => { const o = off(); return spends().filter(e => !o[e.id]); };
+  const hers = () => girlsPaid(standing(), girls()); // payments in the bank emails that a girl logged herself
+  const toSort = () => { const h = hers(); return standing().filter(e => e.cat === 'unsorted' && !e.bill && !h[e.id]).sort((a, b) => a.d < b.d ? 1 : -1); };
   const nameOf = p => (K.S().kids.find(k => k.id === p) || { name: 'Girls' }).name;
   const span = () => { // the months on screen
     const V = K.V(); if (V.span !== 'year') return [V.month];
@@ -35,8 +36,10 @@ window.HOME = (K => {
     return out;
   };
   function totals(months) {
-    const t = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, bills: [] }, s = spends(), b = bills(), g = girls(), h = girlsPaid(s, g), p = paydaysIn(s);
-    months.forEach(m => { const x = monthOf(m, s, b, g, h, p); ['moved', 'income', 'mine', 'girls', 'total', 'kept', 'back'].forEach(k => { t[k] += x[k]; }); ['cats', 'saved'].forEach(k => Object.keys(x[k]).forEach(c => { t[k][c] = (t[k][c] || 0) + x[k][c]; })); x.bills.forEach(y => t.bills.push(Object.assign({ m }, y))); });
+    const t = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, need: 0, want: 0, pocket: 0, bills: [] }, s = standing(), b = bills(), g = girls(), h = girlsPaid(s, g), p = paydaysIn(s);
+    months.forEach(m => { const x = monthOf(m, s, b, g, h, p); ['moved', 'income', 'mine', 'girls', 'total', 'kept', 'back', 'meal', 'onMeal'].forEach(k => { t[k] += x[k]; });
+      K.S().kids.forEach(k => { const ex = sum(g.filter(e => e.p === k.id && !CATS[e.cat].need && e.d.startsWith(m)).map(e => e.amt)), own = k.pocket && k.pocket[m] !== undefined ? k.pocket[m] : k.allowance; t.want += ex; t.pocket += Math.max(own, ex); }); ['cats', 'saved'].forEach(k => Object.keys(x[k]).forEach(c => { t[k][c] = (t[k][c] || 0) + x[k][c]; })); x.bills.forEach(y => t.bills.push(Object.assign({ m }, y))); });
+    t.need = t.girls - t.want; t.fixed = sum(t.bills.filter(x => kindOf(L.bills[x.id].cat) === 'spent').map(x => x.amt));
     return t;
   }
 
@@ -94,33 +97,40 @@ window.HOME = (K => {
     return old ? `<div class="card" style="background:#4A2B1D"><h3>Bank emails stopped coming in</h3><p>Last read ${dayName(m.last.slice(0, 10)).toLowerCase()} at ${m.last.slice(11)}. ${m.trouble ? 'Google may need your permission again: open the sheet’s script and run mailOn.' : 'It usually restarts by itself.'}</p></div>` : m.unread ? `<p class="soft">${plural(m.unread, 'bank email')} couldn’t be read. ${m.unread === 1 ? 'It’s' : 'They’re'} listed in the Mail tab of your sheet.</p>` : '';
   }
   const runs = m => { const p = paydaysIn(spends()), from = paydayOf(mAdd(m, -1), p), to = paydayOf(m, p); return m === now() ? `started on payday, ${shortDay(from)}` : `ran from ${shortDay(from)} to ${shortDay(K.addDays(to, -1))}`; };
+  // What is left of the salary once everything already promised is set aside: bills for the whole month and the girls' full pocket money,
+  // spent or not. Meal card money is separate, because the employer pays it in on top of the salary.
+  function leftCard(t, when) {
+    if (!t.income) return '';
+    const other = t.mine - t.fixed, left = t.income - t.kept - t.fixed - t.need - t.pocket - other + t.onMeal, out = n => (n < 0 ? '+' : '−') + r0(Math.abs(n));
+    return `<div class="card"><div class="big left">${left < 0 ? '−' : ''}${r0(Math.abs(left))}</div><p class="soft">${left < 0 ? `past your salary for ${when}` : `left to spend as you like in ${when}`}${t.meal ? `, plus ${r0(Math.max(0, t.meal - t.onMeal))} on the meal card` : ''}</p>
+      <div class="lines">${line('Salary', '+' + r0(t.income))}${line('Invested and saved', out(t.kept), t.kept ? 'kept' : '')}${line('Bills', out(t.fixed), 'bills')}${line('The girls’ essentials', out(t.need), 'need')}${line('The girls’ pocket money', out(t.pocket), 'want')}${line('Your other spending', out(other))}${t.onMeal ? line('Paid with the meal card', '+' + r0(t.onMeal)) : ''}</div></div>`;
+  }
   function homeScreen() {
     const V = K.V(), t = totals(span()), when = V.span === 'year' ? V.month.slice(0, 4) : mName(V.month);
-    const rows = Object.entries(t.cats).map(([c, a]) => [c, a]).concat(t.girls ? [['girls', t.girls]] : []).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1]));
-    const saved = Object.entries(t.saved).sort((a, b) => b[1] - a[1]), none = !spends().length && !bills().length;
+    const rows = Object.entries(t.cats).map(([c, a]) => [c, a]).concat(t.need ? [['need', t.need]] : [], t.want ? [['want', t.want]] : []).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1]));
+    const saved = Object.entries(t.saved).sort((a, b) => b[1] - a[1]), none = !spends().length && !bills().length, add = '<button class="btn" data-a="hlog">Add a spend</button>';
     return `<section class="wrap">${head('Family spending')}${late()}${K.monthBar()}
-      <div class="card"><div class="big left">${r0(t.total)}</div><p class="soft">spent in ${when}, each rupee counted once.${V.span === 'year' ? '' : ` Your ${when} ${runs(V.month)}.`}</p>
-      ${t.total ? `<div class="split" aria-hidden="true">${t.mine ? `<i class="fill-me" style="flex:${t.mine}"></i>` : ''}${t.girls ? `<i class="fill-girls" style="flex:${t.girls}"></i>` : ''}</div>
-      <div class="row between"><span class="key"><i class="fill-me"></i>You and the house</span><b>${r0(t.mine)}</b></div><div class="row between"><span class="key"><i class="fill-girls"></i>The girls</span><b>${r0(t.girls)}</b></div>` : ''}</div>
-      <button class="btn" data-a="hlog">Add a spend</button>
+      ${leftCard(t, when)}${t.income ? add : ''}<div class="card"><div class="big left">${r0(t.total)}</div><p class="soft">spent in ${when}, each rupee counted once.${V.span === 'year' ? '' : ` Your ${when} ${runs(V.month)}.`}</p>
+      ${t.total ? `<div class="split" aria-hidden="true">${t.mine ? `<i class="fill-me" style="flex:${t.mine}"></i>` : ''}${t.need ? `<i class="fill-girls" style="flex:${t.need}"></i>` : ''}${t.want ? `<i class="fill-extra" style="flex:${t.want}"></i>` : ''}</div>
+      <div class="row between"><span class="key"><i class="fill-me"></i>You and the house</span><b>${r0(t.mine)}</b></div><div class="row between"><span class="key"><i class="fill-girls"></i>The girls’ essentials</span><b>${r0(t.need)}</b></div><div class="row between"><span class="key"><i class="fill-extra"></i>The girls’ extras</span><b>${r0(t.want)}</b></div>` : ''}</div>
+      ${t.income ? '' : add}
       ${mailNote()}${sortCard()}
       ${none ? '<div class="card"><h2>Start with your bills</h2><p>Add rent, electricity, insurance and SIPs once. They count themselves every month.</p><button class="btn line" data-a="htab" data-v="bills">Add bills</button></div>' : ''}
-      ${rows.length ? `<div class="card"><h2>Where it went</h2><div class="bars">${rows.map(([c, a]) => c === 'girls' ? bar(c, a, max, 'The girls', ICONS.pets, 'fill-girls') : bar(c, a, max, cname(c), X[c], 'fill-me')).join('')}</div>${t.back ? line('Refunds and money paid back', '−' + r0(t.back), 'refund') : ''}</div>` : ''}
-      ${saved.length ? `<div class="card"><div class="row between"><h2>Saved and invested</h2><b>${r0(t.kept)}</b></div><p class="soft">Still yours, so it isn’t in the total above.</p>${saved.map(([c, a]) => line(cname(c), r0(a), c)).join('')}</div>` : ''}
-      ${t.income ? `<div class="card"><h2>Out of your salary</h2>${line('Salary', r0(t.income))}${line('Spent', r0(t.total))}${line('Saved and invested', r0(t.kept))}<hr>${line(t.income >= t.total + t.kept ? 'Left over' : 'More than came in', r0(Math.abs(t.income - t.total - t.kept)))}</div>` : ''}
+      ${rows.length ? `<div class="card"><h2>Where it went</h2><div class="bars">${rows.map(([c, a]) => c === 'need' ? bar(c, a, max, 'The girls’ essentials', ICONS.pets, 'fill-girls') : c === 'want' ? bar(c, a, max, 'The girls’ extras', ICONS.pets, 'fill-extra') : bar(c, a, max, cname(c), X[c], 'fill-me')).join('')}</div>${t.back ? line('Refunds and money paid back', '−' + r0(t.back), 'refund') : ''}</div>` : ''}
+      ${saved.length && !t.income ? `<div class="card"><div class="row between"><h2>Saved and invested</h2><b>${r0(t.kept)}</b></div><p class="soft">Still yours, so it isn’t in the total above.</p>${saved.map(([c, a]) => line(cname(c), r0(a), c)).join('')}</div>` : ''}
       ${t.moved ? `<div class="card">${line('Moved, not spent', r0(t.moved), 'moved')}<p class="soft">Card bills, transfers and top-ups. Never added to the total.</p></div>` : ''}</section>`;
   }
   const billOf = e => e.bill && L.bills[e.bill] && !L.bills[e.bill].del ? L.bills[e.bill] : null;
-  function row(e, h) {
-    const b = billOf(e), g = h && h[e.id], moved = !!g || (!b && ['moved', 'in'].includes(kindOf(e.cat)));
+  function row(e, h, o) {
+    const b = billOf(e), g = h && h[e.id], x = o && o[e.id], moved = !!g || !!x || (!b && ['moved', 'in', 'meal', 'income'].includes(kindOf(e.cat)));
     const at = b && monthFor(e);
-    const small = [g ? `${nameOf(g.p)} logged this, counted once` : b ? `Bill payment${at !== e.d.slice(0, 7) ? ` for ${mName(at)}` : ''}, counted once` : e.shop ? cname(e.cat) : '', g ? '' : moved ? 'not counted' : !b && kindOf(e.cat) === 'saved' ? 'saved' : '', e.acc, e.note, /mail/.test(e.seen || e.src) ? 'from email' : ''].filter(Boolean).map(esc).join(', ');
-    return `<div class="entry"><span class="icon tint-me">${X[b ? b.cat : e.cat] || X.misc}</span><div><b>${esc(b ? b.name : e.shop || cname(e.cat))}</b>${small ? `<small>${small}</small>` : ''}</div><b class="${moved ? 'soft' : ''}">${kindOf(e.cat) === 'refund' ? '−' : kindOf(e.cat) === 'in' ? '+' : ''}${rs(e.amt)}</b><button class="icon" data-a="hedit" data-v="${e.id}" aria-label="Edit">${ICONS.edit}</button></div>`;
+    const small = [x ? (kindOf(e.cat) === 'refund' ? 'Cancels the purchase, nothing counted' : 'Refunded in full, not counted') : g ? `${nameOf(g.p)} logged this, counted once` : b ? `Bill payment${at !== e.d.slice(0, 7) ? ` for ${mName(at)}` : ''}, counted once` : e.shop ? cname(e.cat) : '', g || x ? '' : moved ? (['in', 'moved'].includes(kindOf(e.cat)) ? 'not counted' : '') : !b && kindOf(e.cat) === 'saved' ? 'saved' : '', e.acc, e.note, /mail/.test(e.seen || e.src) ? 'from email' : ''].filter(Boolean).map(esc).join(', ');
+    return `<div class="entry"><span class="icon tint-me">${X[b ? b.cat : e.cat] || X.misc}</span><div><b>${esc(b ? b.name : e.shop || cname(e.cat))}</b>${small ? `<small>${small}</small>` : ''}</div><b class="${moved ? 'soft' : ''}">${kindOf(e.cat) === 'refund' ? '−' : ['in', 'meal', 'income'].includes(kindOf(e.cat)) ? '+' : ''}${rs(e.amt)}</b><button class="icon" data-a="hedit" data-v="${e.id}" aria-label="Edit">${ICONS.edit}</button></div>`;
   }
   const girlRow = e => `<div class="entry"><span class="icon tint-girls">${ICONS[e.cat]}</span><div><b>${esc(nameOf(e.p))}</b><small>${[CATS[e.cat].name, e.by === 'auto' ? 'added monthly' : '', e.note].filter(Boolean).map(esc).join(', ')}</small></div><b>${rs(e.amt)}</b></div>`;
   function days(list) {
-    let last = ''; const hm = hers();
-    return list.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)).map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + (e.p ? girlRow(e) : row(e, hm)); }).join('');
+    let last = ''; const hm = hers(), gone = off();
+    return list.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)).map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + (e.p ? girlRow(e) : row(e, hm, gone)); }).join('');
   }
   const within = (list, months) => { const p = paydaysIn(spends()); return list.filter(e => months.includes(e.p ? e.d.slice(0, 7) : e.bill ? monthFor(e) : payMonth(e.d, p))); };
   function entriesScreen() {
@@ -142,18 +152,18 @@ window.HOME = (K => {
       ${group('Every month', b => k(b) === 'spent' && on[b.id].rate.every === 1)}${group('Yearly and others', b => k(b) === 'spent' && on[b.id].rate.every > 1, 'Spread evenly across the months they cover.')}${group('Saved and invested', b => k(b) === 'saved')}${group('Coming in', b => k(b) === 'income')}</section>`;
   }
   function catSheet(c) {
-    const ms = span(), t = totals(ms), tot = c === 'girls' ? t.girls : c === 'moved' ? t.moved : c === 'refund' ? t.back : t.cats[c] || t.saved[c] || 0;
+    const ms = span(), t = totals(ms), tot = c === 'need' ? t.need : c === 'want' ? t.want : c === 'kept' ? t.kept : c === 'bills' ? t.fixed : c === 'moved' ? t.moved : c === 'refund' ? t.back : t.cats[c] || t.saved[c] || 0;
     let body;
-    if (c === 'girls') {
-      const g = within(girls(), ms);
-      body = K.S().kids.map(k => { const own = g.filter(e => e.p === k.id), by = {}; own.forEach(e => { by[e.cat] = (by[e.cat] || 0) + e.amt; }); const r = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...r.map(x => x[1])); return r.length ? `<div class="card"><div class="row between"><h3>${esc(k.name)}</h3><b>${r0(sum(own.map(e => e.amt)))}</b></div><div class="bars">${r.map(([x, a]) => `<div class="bar">${ICONS[x]}<span>${CATS[x].name}</span><b>${r0(a)}</b><span class="t"><i class="fill-girls" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div></div>` : ''; }).join('') + '<button class="btn line" data-a="htab" data-v="girls">Open the girls’ page</button>';
+    if (c === 'need' || c === 'want') {
+      const g = within(girls(), ms).filter(e => !!CATS[e.cat].need === (c === 'need'));
+      body = K.S().kids.map(k => { const own = g.filter(e => e.p === k.id), by = {}; own.forEach(e => { by[e.cat] = (by[e.cat] || 0) + e.amt; }); const r = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...r.map(x => x[1])); return r.length ? `<div class="card"><div class="row between"><h3>${esc(k.name)}</h3><b>${r0(sum(own.map(e => e.amt)))}</b></div><div class="bars">${r.map(([x, a]) => `<div class="bar">${ICONS[x]}<span>${CATS[x].name}</span><b>${r0(a)}</b><span class="t"><i class="${c === 'need' ? 'fill-girls' : 'fill-extra'}" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div></div>` : ''; }).join('') + (c === 'want' ? `<p class="soft">Pocket money set aside: ${r0(t.pocket)}.</p>` : '') + '<button class="btn line" data-a="htab" data-v="girls">Open the girls’ page</button>';
     } else {
-      const hm = hers(), list = within(spends(), ms).filter(e => hm[e.id] ? false : c === 'moved' ? !billOf(e) && kindOf(e.cat) === 'moved' : (billOf(e) || e).cat === c && !billOf(e)), fixed = {};
-      t.bills.filter(x => L.bills[x.id].cat === c).forEach(x => { const f = fixed[x.id] = fixed[x.id] || { amt: 0, paid: 0 }; f.amt += x.amt; f.paid += x.paid; });
+      const hm = hers(), gone = off(), list = within(spends(), ms).filter(e => hm[e.id] || gone[e.id] ? false : c === 'bills' ? false : c === 'kept' ? !billOf(e) && kindOf(e.cat) === 'saved' : c === 'moved' ? !billOf(e) && kindOf(e.cat) === 'moved' : (billOf(e) || e).cat === c && !billOf(e)), fixed = {};
+      t.bills.filter(x => c === 'bills' ? kindOf(L.bills[x.id].cat) === 'spent' : c === 'kept' ? kindOf(L.bills[x.id].cat) === 'saved' : L.bills[x.id].cat === c).forEach(x => { const f = fixed[x.id] = fixed[x.id] || { amt: 0, paid: 0 }; f.amt += x.amt; f.paid += x.paid; });
       const ids = Object.keys(fixed);
       body = (ids.length ? `<div class="card"><h3>Bills</h3>${ids.map(id => `<div class="row between"><span>${esc(L.bills[id].name)}</span><b>${r0(fixed[id].amt)}</b></div>`).join('')}</div>` : '') + (list.length ? `<div class="card" style="gap:4px">${days(list)}</div>` : '');
     }
-    $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>${c === 'girls' ? 'The girls' : c === 'moved' ? 'Moved, not spent' : cname(c)}</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="big left">${r0(tot)}</div>${body}</div>`;
+    $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>${{ need: 'The girls’ essentials', want: 'The girls’ extras', kept: 'Invested and saved', bills: 'Bills' }[c] || (c === 'moved' ? 'Moved, not spent' : cname(c))}</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="big left">${r0(tot)}</div>${body}</div>`;
     openSheet();
   }
 

@@ -24,7 +24,8 @@ var HOMECATS = {
   salary:    { name: 'Salary', kind: 'income' },
   unsorted:  { name: 'To sort', kind: 'spent' },
   refund:    { name: 'Refund or paid back', kind: 'refund' },
-  got:       { name: 'Money received', kind: 'in' }
+  got:       { name: 'Money received', kind: 'in' },
+  meal:      { name: 'Meal card allowance', kind: 'meal' }
 };
 
 // A bill's amounts, as written in the sheet: '2027-01=2000/1, 2027-05=2200/1'.
@@ -76,6 +77,20 @@ function billMonth(b, d, paydays) {
   return +d.slice(8) >= 26 && billRate(b, m) ? m : payMonth(d, paydays);
 }
 
+// A full refund cancels what it was for: same amount, same shop, bought up to 60 days before. Neither then counts anywhere,
+// in the month it was bought or the month the refund came. Returns id -> the other one's id.
+function cancelledIn(spends) {
+  var out = {}, word = function (s) { return String(s || '').toLowerCase().replace(/^from /, '').split(/[^a-z0-9]+/).filter(Boolean)[0] || ''; };
+  spends.filter(function (e) { return !e.del && e.cat === 'refund'; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (r) {
+    var w = word(r.shop), hit = w && spends.filter(function (e) {
+      var gap = (Date.parse(r.d) - Date.parse(e.d)) / 864e5;
+      return !e.del && !out[e.id] && !e.bill && e.amt === r.amt && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent' && word(e.shop) === w && gap >= 0 && gap <= 60;
+    }).sort(function (a, b) { return a.d < b.d ? 1 : -1; })[0];
+    if (hit) { out[hit.id] = r.id; out[r.id] = hit.id; }
+  });
+  return out;
+}
+
 // Payments seen in email that are the same as something a girl logged: same amount, within 2 days, one for one, nearest first.
 // Her entry is the one that counts. Returns payment id -> her entry.
 function girlsPaid(spends, girls) {
@@ -104,11 +119,13 @@ function girlsPaid(spends, girls) {
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
 function monthOf(m, spends, bills, girls, hers, paydays) {
-  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, bills: [] }, paid = {}, byId = {};
+  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
+  spends = spends.filter(function (e) { return !off[e.id]; });
   hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
   var put = function (cat, amt) {
     var k = HOMECATS[cat] ? HOMECATS[cat].kind : 'spent', c = HOMECATS[cat] ? cat : 'misc';
     if (k === 'in') return;
+    if (k === 'meal') { out.meal += amt; return; }
     if (k === 'moved') out.moved += amt;
     else if (k === 'refund') { out.back += amt; out.mine -= amt; }
     else if (k === 'income') out.income += amt;
@@ -117,7 +134,9 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
   };
   bills.forEach(function (b) { byId[b.id] = b; });
   spends.forEach(function (e) {
-    if (e.del || hers[e.id]) return;
+    if (e.del) return;
+    if (e.acc === 'Meal card' && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent' && (hers[e.id] ? hers[e.id].d.slice(0, 7) : payMonth(e.d, paydays)) === m) out.onMeal += e.amt;
+    if (hers[e.id]) return;
     var b = e.bill && byId[e.bill], at = b ? billMonth(b, e.d, paydays) : payMonth(e.d, paydays);
     if (at !== m) return;
     if (b && billRate(b, m)) paid[e.bill] = (paid[e.bill] || 0) + e.amt;
