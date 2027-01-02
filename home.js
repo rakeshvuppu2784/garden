@@ -99,7 +99,7 @@ window.HOME = (K => {
   let synced = false, told = '';
   function ours(look) {
     const S = K.S(); if (!L.code || !L.last || !look && (!synced || !S.ours)) return undefined;
-    const of = ms => { const t = totals(ms); return { kept: Math.round(t.kept), rate: t.income ? Math.min(100, Math.floor(t.kept / t.income * 100)) : 0, extra: Math.max(0, Math.round(t.mwant)) }; }, m = {}, y = {}, years = {};
+    const of = ms => { const t = totals(ms), l = leftOf(t), per = a => t.income ? Math.max(0, Math.round(a / t.income * 100)) : 0; return { kept: Math.round(t.kept), rate: t.income ? Math.min(100, Math.floor(t.kept / t.income * 100)) : 0, extra: Math.max(0, Math.round(t.mwant)), home: per(l.due + l.need + t.pocket + l.other - t.mwant - t.onMeal), paise: Math.round(per(t.mwant * 100)) }; }, m = {}, y = {}, years = {};
     for (let x = first; x <= now(); x = mAdd(x, 1)) { m[x] = of([x]); (years[x.slice(0, 4)] = years[x.slice(0, 4)] || []).push(x); }
     Object.keys(years).forEach(k => { y[k] = of(years[k]); });
     const dates = wealth().map(x => x.d).sort();
@@ -568,7 +568,7 @@ window.HOME = (K => {
 
   /* ---------- settings ---------- */
   const settings = () => !L.code ? '' : `<div class="card" id="hset"><h3>Your side</h3><p>${unsent() ? `${plural(unsent(), 'change')} waiting to sync. ${why}` : 'Everything is synced.'}${L.mail && L.mail.last ? ` Bank emails last read ${dayName(L.mail.last.slice(0, 10)).replace(/^(Today|Yesterday)/, x => x.toLowerCase())} at ${L.mail.last.slice(11)}.` : ''}</p><button class="btn line" data-a="hsync">Sync now</button>
-    <label class="check"><input type="checkbox" id="hshare" ${K.S().share ? 'checked' : ''}><span>Show the girls the family total</span></label><p class="soft">${K.S().share ? 'They see one number a month for what all of us spent, home and bills included.' : 'Off. They don’t see what the home costs.'}</p><label class="check"><input type="checkbox" id="hours" ${K.S().ours ? 'checked' : ''}><span>Show the girls “Our future”</span></label><p class="soft">${K.S().ours ? 'They see what you save each month and its share of your salary, what it has all become, and one total for your own extras. From these they can work out your salary.' : 'Off. They see nothing about your savings or extras.'}</p><button class="btn line" data-a="ourslook">See what they see</button></div>`;
+    <label class="check"><input type="checkbox" id="hshare" ${K.S().share ? 'checked' : ''}><span>Show the girls the family total</span></label><p class="soft">${K.S().share ? 'They see one number a month for what all of us spent, home and bills included.' : 'Off. They don’t see what the home costs.'}</p><label class="check"><input type="checkbox" id="hours" ${K.S().ours ? 'checked' : ''}><span>Show the girls “Our future”</span></label><p class="soft">${K.S().ours ? 'They see how far ahead the home is already saved for, where each ₹100 of your salary goes, what you’ve built up and how much of it is growth. The sheet also holds the amounts you save.' : 'Off. They see nothing about your savings or extras.'}</p><button class="btn line" data-a="ourslook">See what they see</button></div>`;
   const acts = {
     htab: v => { closeAll(); $('#toast').hidden = true; T = v; K.V().month = v === 'girls' ? today().slice(0, 7) : now(); K.V().span = 'month'; K.draw(); scrollTo(0, 0); },
     ins: v => INS && INS.act(v),

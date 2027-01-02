@@ -462,46 +462,60 @@ function nextDue(x) {
   while (d && d < today()) d = +d.slice(0, 4) + 1 + d.slice(4);
   return d && (!x.last || d <= x.last) ? d : '';
 }
-// What Dad puts away and what it has become, beside what she keeps of her own. Facts only, no advice. His phone sends the figures.
-const coins = (n, label) => `<svg class="coins" viewBox="0 0 200 50" role="img" aria-label="${label}">${Array.from({ length: 100 }, (_, i) => `<circle cx="${5 + i % 20 * 10}" cy="${5 + Math.floor(i / 20) * 10}" r="3.800" fill="${i < n ? '#FFC93C' : '#3A3765'}"/>`).join('')}</svg>`;
-function oursCard(o, w, entries) {
-  const y = V.span === 'year', x = o && (y ? (o.y || {})[V.month.slice(0, 4)] : (o.m || {})[V.month]);
-  if (!x || !x.kept) return '';
-  const when = y ? V.month.slice(0, 4) : mName(V.month), open = y ? V.month.slice(0, 4) === today().slice(0, 4) : V.month === today().slice(0, 7), mine = !y && w.months[V.month], kept = mine ? open ? mine.left : mine.saved : 0, rate = mine && mine.got ? Math.floor(kept / mine.got * 100) : 0;
-  const need = sum(entries.filter(e => CATS[e.cat] && CATS[e.cat].need && e.d.startsWith(y ? when : V.month)).map(e => e.amt)), line = (l, v, s) => `<div class="row between"><span>${l}${s ? `<small class="soft" style="display:block;font-size:14px">${s}</small>` : ''}</span><b style="flex:none">${v}</b></div>`;
-  const long = o.months >= 24 ? `${Math.floor(o.months / 12)}+ years` : o.months >= 1 ? plural(Math.floor(o.months), 'month') : '';
-  return `<div class="card"><h2>Our future</h2><div><div class="big left">${rs(x.kept)}</div><p class="soft">put away in ${when}</p></div>
-    ${x.rate > 0 ? `<div>${coins(x.rate, `${x.rate} of 100`)}<p>Dad kept <b>₹${x.rate} of every ₹100</b> he earned.</p></div>` : ''}
-    ${rate > 0 ? `<div>${coins(rate, `${rate} of 100`)}<p>You ${open ? 'still have' : 'kept'} <b>₹${rate} of every ₹100</b> of your pocket money.</p></div>` : ''}<hr>
-    ${o.worth > 0 ? line('Built up so far', rs(o.worth), o.grown > 0 ? `${rs(o.grown)} of it is growth, on top of what was put in` : '') : ''}
-    ${long ? line('How long it could run our home', long, 'With no salary coming in') : ''}<hr>
-    ${need ? line(`Your essentials in ${when}`, rs(need), 'Studies, travel and what you need') : ''}
-    ${line(`Dad’s own extras in ${when}`, rs(x.extra))}
-    <p class="soft">Values from ${shortDay(o.at)}. They move with the market.</p></div>`;
+// Our future: one page, one point each. How long the home is covered, where a salary goes, what time adds, and her own turn. Facts only, no advice.
+const longMonth = m => `${mName(m)} ${m.slice(0, 4)}`;
+const runsTill = o => o && o.months >= 1 ? mAdd(o.at.slice(0, 7), o.months) : '';
+const twoBar = (put, grew) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>put in</span><span><b>${rs(grew)}</b>grew by itself</span></div>`;
+function tillCard(o) {
+  const end = runsTill(o); if (!end) return '';
+  // both girls sit the SSC in the same year; two more years of school and a four-year degree follow
+  const y = +SSC.ask.slice(0, 4), stops = [[SSC.ask.slice(0, 7), 'SSC results'], [`${y + 2}-03`, 'School finished'], [`${y + 6}-05`, 'A four-year degree done']].filter(x => x[0] > today().slice(0, 7)).map(x => ({ m: x[0], t: x[1] })).concat({ m: end, t: 'Already saved up to here', end: true }).sort((a, b) => a.m < b.m ? -1 : a.m > b.m ? 1 : a.end ? 1 : -1);
+  return `<div class="till"><p>Enough is already saved for everything our home needs until</p><div class="big">${longMonth(end)}</div>
+    <ol class="road"><li class="on"><b>Today</b></li>${stops.map(x => `<li class="${x.m <= end ? 'on' : ''} ${x.end ? 'end' : ''}"><b>${x.t}</b><span>${longMonth(x.m)}</span></li>`).join('')}</ol></div>`;
+}
+function hundredCard(o) {
+  const m = Object.keys(o.m || {}).filter(k => k <= today().slice(0, 7) && o.m[k].rate > 0).sort().pop(), x = m && o.m[m]; if (!x) return '';
+  const own = x.paise > 0 ? Math.max(1, Math.round(x.paise / 100)) : 0, keep = Math.min(100 - own, x.rate), home = Math.min(100 - own - keep, x.home), left = 100 - own - keep - home;
+  const parts = [['keep', keep, 'Put away for later'], ['home', home, 'Home, bills and the two of you'], ['own', own, 'Dad’s own extras'], ['left', left, m === today().slice(0, 7) ? 'Not spent yet' : 'Left over']].filter(p => p[1] > 0), dots = parts.flatMap(p => Array(p[1]).fill(p[0]));
+  return `<div class="card"><h2>Where ₹100 of Dad’s salary went</h2><p class="soft">${longMonth(m)}</p><svg class="coins" viewBox="0 0 200 50" aria-hidden="true">${dots.map((k, i) => `<circle class="c-${k}" cx="${5 + Math.floor(i / 5) * 10}" cy="${5 + i % 5 * 10}" r="4"/>`).join('')}</svg>
+    <div class="split4">${parts.map(([k, n, l]) => `<div><i class="k-${k}"></i><span>${l}</span><b>${k === 'own' && x.paise < 100 ? `${x.paise} paise` : '₹' + n}</b></div>`).join('')}</div></div>`;
+}
+const grownCard = o => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>What time has added</h2><div><div class="big left">${rs(o.worth)}</div><p class="soft">built up so far</p></div>${twoBar(o.worth - o.grown, o.grown)}</div>` : '';
+// Her own version of the same picture. The growth is an example, and says so.
+const TEN = 120, PACE = .1 / 12;
+const tryOut = n => { const put = n * TEN, all = Math.round(n * (Math.pow(1 + PACE, TEN) - 1) / PACE / 100) * 100; return `<div><div class="big left">${rs(all)}</div><p class="soft">after 10 years of ${rs(n)} a month</p></div>${twoBar(put, all - put)}`; };
+function turnCard(allowance) {
+  const max = Math.max(500, allowance), n = Math.min(max, V.tryN || Math.round(allowance / 400) * 100);
+  return `<div class="card"><h2>Your turn</h2><label>Keep some of your pocket money each month<input type="range" id="tryN" min="100" max="${max}" step="100" value="${n}"></label><div id="tryOut" style="display:grid;gap:12px" aria-live="polite">${tryOut(n)}</div><p class="soft">An example, if it grew 10% a year. Real markets go up and down.</p></div>`;
+}
+const futureBody = (o, allowance) => `${tillCard(o)}${hundredCard(o)}${grownCard(o)}${turnCard(allowance)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}, at what our home costs today. Prices and markets both move.</p>`;
+const futureScreen = () => S.me.ours ? `<section class="wrap future"><div class="row"><button class="icon" data-a="tab" data-v="money" aria-label="Back to Money" style="margin-left:-12px">${ICONS.back}</button><h1>Our future</h1></div>${futureBody(S.me.ours, S.me.allowance)}</section>` : moneyScreen();
+function futureDoor() {
+  const end = runsTill(S.me.ours);
+  return S.me.ours ? `<button class="card door" data-a="tab" data-v="future"><span><b>Our future</b>${end ? `<small>Already saved up to ${longMonth(end)}</small>` : ''}</span>${ICONS.next}</button>` : coverCard();
 }
 // Dad can look at exactly what each girl sees.
 function oursLook(v) {
   if (v !== undefined) V.kid = +v;
-  const k = S.kids[V.kid] || S.kids[0], o = window.HOME && HOME.ours(true), was = [V.month, V.span]; if (!k || !o) return toast('Sync first, then try again.');
-  V.month = today().slice(0, 7); V.span = 'month'; const card = oursCard(o, moneyOf(k.id, k.pocket, k.allowance, recordFor(k)), live().filter(e => e.p === k.id)); [V.month, V.span] = was;
-  $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>What ${esc(k.name)} sees</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="seg">${S.kids.map((x, i) => `<button data-a="ourslook" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>${card || '<p class="soft">Nothing yet. It appears once this month’s savings are in.</p>'}</div>`;
+  const k = S.kids[V.kid] || S.kids[0], o = window.HOME && HOME.ours(true); if (!k || !o) return toast('Sync first, then try again.');
+  $('#sheet').innerHTML = `<div class="sheet future"><div class="row between"><h2>What ${esc(k.name)} sees</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="seg">${S.kids.map((x, i) => `<button data-a="ourslook" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>${futureBody(o, k.allowance)}</div>`;
   openSheet();
 }
-function coverCard() {
-  const list = (S.cover || []).filter(x => COVERS.some(c => c[0] === x.kind)), dad = isDad(), total = f => sum(list.filter(x => x.kind === 'life' && f(x)).map(x => x.amt));
+function coverCard(hers) {
+  const list = (S.cover || []).filter(x => COVERS.some(c => c[0] === x.kind)), dad = isDad() && !hers, total = f => sum(list.filter(x => x.kind === 'life' && f(x)).map(x => x.amt));
   if (!list.length) return '';
   const all = total(() => true), own = total(x => x.by === 'own'), row = x => { const due = x.cost ? nextDue(x) : ''; return `<div class="entry"><span class="icon tint-need">${SHIELD}</span><div>${esc(x.name)}<small>${[x.cost ? `${rs(x.cost)} a year${due ? `, next on ${shortDay(due)} ${due.slice(0, 4)}` : ''}` : '', x.note].filter(Boolean).map(esc).join('. ')}</small></div><b>${inWords(x.amt)}</b></div>`; };
-  return `<div class="card" style="gap:4px"><h2>${dad ? 'Your family’s safety net' : 'Our safety net'}</h2>${all ? `<div class="big left">${inWords(all)}</div><p class="soft">${dad ? `Life cover in all.${own && own < all ? ` ${inWords(own)} of it is your own and stays with you in any job.` : ''} You’ve looked after them well.` : 'Life cover in all. Dad has set this up so our family is looked after, whatever happens.'}</p>` : ''}
+  return `<div class="card" style="gap:4px"><h2>${dad ? 'Your family’s safety net' : 'Our safety net'}</h2>${all ? `<div class="big left">${inWords(all)}</div><p class="soft">${dad ? `Life cover in all.${own && own < all ? ` ${inWords(own)} of it is your own and stays with you in any job.` : ''} You’ve looked after them well.` : 'Life cover in all. It’s there to look after our family.'}</p>` : ''}
     ${COVERS.map(([k, l]) => { const g = list.filter(x => x.kind === k); return g.length ? `<div class="day">${l}</div>${g.map(row).join('')}` : ''; }).join('')}</div>`;
 }
 function moneyScreen() {
   const list = inMonth(V.month).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0));
   let last = '';
-  return `<section class="wrap"><h1>${W().money}</h1>${monthBar()}
+  return `<section class="wrap"><h1>${W().money}</h1>${futureDoor()}${monthBar()}
     ${V.span === 'month' ? pocketLedger(myMoney(), V.month) : savingsCard(myMoney())}
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.id)}
     ${V.span === 'month' ? insight(V.month) : ''}
-    ${oursCard(S.me.ours, myMoney(), live())}${familyCard()}${coverCard()}
+    ${familyCard()}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
     <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}${myMoney().months[V.month] ? `<div class="entry"><span class="icon" style="background:#453A1A;color:#FFD36B">${ICONS.pocket}</span><div>Pocket money<small>Added automatically on 1 ${mName(V.month)}</small></div><b>+${rs(myMoney().months[V.month].got)}</b></div>` : ''}</div>` : ''}</section>`;
 }
@@ -946,7 +960,7 @@ function draw() {
     return;
   }
   if (toPetPage()) return;
-  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen }[V.tab]() + navBar(V.tab);
+  app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen, future: futureScreen }[V.tab]() + navBar(V.tab === 'future' ? 'money' : V.tab);
   if (lost()) { app.querySelector('.panel, .wrap').insertAdjacentHTML('afterbegin', againCard()); }
 }
 // Dad's own side is a separate file with its own private sheet. The girls' phones never load it.
@@ -1010,6 +1024,7 @@ document.addEventListener('keydown', ev => {
   else if ($('#sheet').open && V.draft && V.draft.step === 1 && $('.keys') && /^[\d.]$|^Backspace$/.test(ev.key)) ACT.key(ev.key === 'Backspace' ? 'x' : ev.key);
 });
 document.addEventListener('input', ev => {
+  if (ev.target.id === 'tryN') { V.tryN = +ev.target.value; $('#tryOut').innerHTML = tryOut(V.tryN); return; }
   if (ev.target.id === 'regAmt') regSays();
   if (ev.target.id === 'gAmt' || ev.target.id === 'gPer') goalSays();
   if (ev.target.id === 'sscM') sscSays();
