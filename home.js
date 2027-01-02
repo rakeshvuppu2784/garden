@@ -184,17 +184,18 @@ window.HOME = (K => {
     return k.length ? `<div class="card"><h2>Are the SSC results out?</h2><p class="soft">They came out on 29 or 30 April in the last two years.</p>${k.map(([x, i]) => `<button class="btn" data-a="ssc" data-v="${i}">Enter ${esc(x.name)}’s marks</button>`).join('')}<button class="btn line" data-a="hssclater">Not out yet</button></div>` : '';
   }
   /* ---------- everything he owns ---------- */
-  const wealth = () => Object.values(L.worth).filter(x => !x.del), bankHas = () => bankNow(Object.values(L.spends).filter(e => !e.del), girls());
-  const worthNow = () => ownedSum(wealth(), today()) + Math.max(0, bankHas());
+  const wealth = () => Object.values(L.worth).filter(x => !x.del);
+  // The bank balance is money for the month, not savings, so it is never part of this.
+  const worthNow = () => ownedSum(wealth(), today());
   // How long it would last at the cost of his dearest month so far. No growth is assumed, so this errs on the low side.
   const worthMonths = () => { if (!wealth().length) return 0; let cost = 0; for (let m = first; m <= now(); m = mAdd(m, 1)) cost = Math.max(cost, totals([m]).total); const car = sum(ownedOn(wealth(), today()).filter(x => x.kind === 'Car').map(x => x.amt)); return cost > 0 ? (worthNow() - car) / cost : 0; };
   // What his investments earned on top of what went in. Only where the amount put in is known.
   const grown = () => sum(ownedOn(wealth(), today()).filter(x => x.put > 0).map(x => x.amt - x.put));
   function worthCard(t) {
     if (!span().includes(now())) return '';
-    const list = ownedOn(wealth(), today()), bank = Math.max(0, bankHas());
+    const list = ownedOn(wealth(), today());
     if (!list.length) return `<div class="card"><h2>Your net worth</h2><p class="soft">Add your funds, shares, EPF and anything else once, and the total stays here.</p><button class="btn line" data-a="hown">Add what you own</button></div>`;
-    const by = {}; list.forEach(x => { by[x.kind] = (by[x.kind] || 0) + (x.kind === 'Loan' ? -x.amt : x.amt); }); by['Bank and UPI Lite'] = bank;
+    const by = {}; list.forEach(x => { by[x.kind] = (by[x.kind] || 0) + (x.kind === 'Loan' ? -x.amt : x.amt); });
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1])), dates = [...new Set(wealth().map(x => x.d))].sort(), last = dates[dates.length - 1], was = dates.length > 1 ? dates.filter(d => d <= K.addDays(last, -25)).pop() || dates[0] : '', diff = was ? ownedSum(wealth(), last) - ownedSum(wealth(), was) : 0, m = worthMonths(t);
     return `<div class="card"><h2>Your net worth</h2><div class="big left">${r0(worthNow())}</div>${grown() > 0 ? `<p><b style="color:var(--need)">${r0(grown())} of it is growth</b>, on top of what you put in.</p>` : ''}${Math.abs(diff) >= 1 ? `<p>${diff > 0 ? `<b style="color:var(--need)">Up ${r0(diff)}</b> since ${shortDay(was)}.` : `${r0(-diff)} lower than on ${shortDay(was)}. Values move with the market, and that’s normal.`}</p>` : ''}${m >= 1 ? `<p class="soft">Enough for ${m >= 24 ? `more than ${Math.floor(m / 12)} years` : plural(Math.floor(m), 'month')} of this family’s life, going by your costliest month so far and no growth at all${list.some(x => x.kind === 'Car') ? '. The car isn’t counted in that' : ''}.</p>` : ''}
       <div class="bars">${rows.map(([k, a]) => `<div class="bar hbar"><span class="nm">${esc(k)}</span><b>${a < 0 ? '−' : ''}${r0(Math.abs(a))}</b><span class="t"><i class="fill-me" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div>
@@ -203,7 +204,7 @@ window.HOME = (K => {
   let O = null;
   function ownSheet() {
     O = null; const list = ownedOn(wealth(), today()).sort((a, b) => b.amt - a.amt);
-    $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>What you own</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>${list.length ? `<div class="card" style="gap:4px">${list.map(x => `<button class="entry hline" data-a="howned" data-v="${x.id}"><span class="icon tint-me">${X[x.kind === 'Loan' ? 'cardbill' : 'funds']}</span><div><b>${esc(x.name)}</b><small>${esc(x.kind)}, ${shortDay(x.d)}</small></div><b>${r0(x.amt)}</b></button>`).join('')}</div>` : ''}<p class="soft">Your bank balance is added by itself.</p><button class="btn" data-a="howned">Add something</button></div>`;
+    $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>What you own</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>${list.length ? `<div class="card" style="gap:4px">${list.map(x => `<button class="entry hline" data-a="howned" data-v="${x.id}"><span class="icon tint-me">${X[x.kind === 'Loan' ? 'cardbill' : 'funds']}</span><div><b>${esc(x.name)}</b><small>${esc(x.kind)}, ${shortDay(x.d)}</small></div><b>${r0(x.amt)}</b></button>`).join('')}</div>` : ''}<p class="soft">Your bank balance and UPI Lite aren’t counted. They’re for spending, not savings.</p><button class="btn" data-a="howned">Add something</button></div>`;
     openSheet();
   }
   function ownedSheet(id) {
