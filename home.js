@@ -138,7 +138,7 @@ window.HOME = (K => {
       ${none ? '<div class="card"><h2>Start with your bills</h2><p>Add rent, electricity, insurance and SIPs once. They count themselves every month.</p><button class="btn line" data-a="htab" data-v="bills">Add bills</button></div>' : ''}
       ${rows.length ? `<div class="card"><h2>Where it went</h2><div class="bars">${rows.map(([c, a]) => c === 'need' ? bar(c, a, max, 'The girls’ essentials', ICONS.pets, 'fill-girls') : c === 'want' ? bar(c, a, max, 'The girls’ extras', ICONS.pets, 'fill-extra') : mbar(c, a, max, cname(c), X[c], t.split[c] || { need: 0, want: 0, ask: a })).join('')}</div>${t.back ? line('Refunds and money paid back', '−' + r0(t.back), 'refund') : ''}</div>` : ''}
       ${saved.length && !t.income ? `<div class="card"><div class="row between"><h2>Saved and invested</h2><b>${r0(t.kept)}</b></div><p class="soft">Still yours, so it isn’t in the total above.</p>${saved.map(([c, a]) => line(cname(c), r0(a), c)).join('')}</div>` : ''}
-      ${t.moved ? `<div class="card">${line('Moved, not spent', r0(t.moved), 'moved')}<p class="soft">Card bills, transfers and top-ups. Never added to the total.</p></div>` : ''}</section>`;
+      ${t.moved ? `<div class="card">${line('Moved, not spent', r0(t.moved), 'moved')}<p class="soft">Card bills, transfers and top-ups. Never added to the total.</p></div>` : ''}${desk() ? latestCard() : ''}</section>`;
   }
   const billOf = e => e.bill && L.bills[e.bill] && !L.bills[e.bill].del ? L.bills[e.bill] : null;
   // Essential, extra or both, for one payment. '' when it isn't spending.
@@ -159,7 +159,51 @@ window.HOME = (K => {
     return list.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)).map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + (e.p ? girlRow(e) : row(e, hm, gone, (c || M) && (e.items || []).length ? sum(shareOut(e).filter(x => M ? (x.need || 'ask') === M : x.cat === c).map(x => x.amt)) : 0)); }).join('');
   }
   const within = (list, months) => { const p = paydaysIn(spends()); return list.filter(e => months.includes(e.p ? e.d.slice(0, 7) : e.bill ? monthFor(e) : payMonth(e.d, p))); };
+  /* ---------- on a Mac: a sidebar, a toolbar and columns, from the same screens the phone uses ---------- */
+  const desk = () => innerWidth >= 900, colsFor = t => t === 'insights' || t === 'entries' ? 1 : innerWidth >= 1240 ? 3 : 2;
+  let shape = '';
+  function arrange() {
+    shape = desk() ? 'mac' + colsFor(T) : 'phone';
+    const w = $('#app .wrap'); if (!desk() || !w || $('#hjoin')) return;
+    const bar = document.createElement('div'), tools = document.createElement('div'), h = w.querySelector('h1').closest('.row'), gear = h.querySelector('.icon'), span = w.querySelector('[data-a=span]'), step = w.querySelector('[data-a=month]');
+    bar.className = 'macbar'; tools.className = 'tools';
+    if (step) tools.append(step.closest('.row')); if (span) tools.append(span.closest('.seg'));
+    let plus = [...w.children].find(x => x.matches('.btn[data-a=hlog],.btn[data-a=hbill],.btn[data-a=log]'));
+    if (!plus) { plus = document.createElement('button'); plus.className = 'btn'; plus.dataset.a = 'hlog'; plus.textContent = 'Add a spend'; }
+    tools.append(plus); if (gear) tools.append(gear); bar.append(h.querySelector('h1'), tools); h.remove(); const top = w.querySelector('.top'); if (top) top.remove(); w.prepend(bar);
+    const n = colsFor(T); if (n === 1) return;
+    const cards = [...w.children].filter(x => x.matches('.card')), grid = document.createElement('div'); grid.className = 'maccols'; const cols = Array.from({ length: n }, () => { const c = document.createElement('div'); grid.append(c); return c; }); w.append(grid);
+    cards.forEach(c => { cols.reduce((a, b) => b.offsetHeight < a.offsetHeight - 8 ? b : a).append(c); });
+  }
+  let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (shape !== (desk() ? 'mac' + colsFor(T) : 'phone') && !document.querySelector('dialog[open]')) K.draw(); }, 150); });
+  addEventListener('keydown', ev => {
+    if (!desk() || !L.code || ev.metaKey || ev.ctrlKey || ev.altKey || document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+    const k = ev.key, tab = ['home', 'insights', 'entries', 'bills', 'girls'][+k - 1], go = s => { const b = document.querySelector(s); if (b && !b.disabled) { ev.preventDefault(); b.click(); } };
+    if (tab) go(`nav [data-v=${tab}]`); else if (k === 'n' || k === 'N') go('.macbar .btn'); else if (k === 'ArrowLeft') go('[data-a=month][data-v="-1"]'); else if (k === 'ArrowRight') go('[data-a=month][data-v="1"]');
+    else if (k === '/') { if (T !== 'entries') acts.htab('entries'); ev.preventDefault(); $('#hfind').focus(); }
+  });
+
+  const latestCard = () => { const l = within(spends().concat(girls().filter(e => e.by !== 'auto')), span()).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0)).slice(0, 7), h = hers(), o = off(); return l.length ? `<div class="card" style="gap:4px"><div class="row between"><h2>Latest</h2><button class="link" data-a="htab" data-v="entries">All entries</button></div>${l.map(e => e.p ? girlRow(e) : row(e, h, o)).join('')}</div>` : ''; };
+
+  // Every entry as a table, with search and sorting.
+  let E = { find: '', by: 'd', up: false };
+  const COLS = [['d', 'Date'], ['where', 'Where'], ['what', 'What'], ['cat', 'Category'], ['cls', 'Counts as'], ['who', 'Who'], ['acc', 'Paid from'], ['amt', 'Amount']];
+  function tableRows() {
+    const ms = span(), hm = hers(), gone = off();
+    const mine = F === 'girls' ? [] : within(spends(), ms).map(e => {
+      const b = billOf(e), g = hm[e.id], x = gone[e.id], k = b ? kindOf(b.cat) : kindOf(e.cat), plus = ['in', 'meal', 'income', 'carry'].includes(k), out = x || g || (k !== 'spent' && k !== 'saved');
+      return { id: e.id, d: e.d, where: b ? b.name : e.shop || cname(e.cat), what: [x ? (k === 'refund' ? 'Cancels a purchase' : 'Cancelled by a refund') : g ? `${nameOf(g.p)} logged this` : e.detail, x || g ? '' : what(e), e.note].filter(Boolean).join(', '), cat: cname(b ? b.cat : e.cat), cls: x || g ? 'Not counted' : k === 'spent' ? (b ? CLASS[billNeed(b) || 'ask'] : classOf(e)) : k === 'saved' ? 'Saved' : k === 'income' ? 'Salary' : k === 'carry' || k === 'owed' ? 'Left to spend' : 'Not counted', who: 'You', acc: e.acc || '', amt: e.amt, sign: k === 'refund' ? '−' : plus ? '+' : '', dim: out };
+    });
+    const theirs = F === 'me' ? [] : within(girls(), ms).map(e => ({ id: '', d: e.d, where: e.note || CATS[e.cat].name, what: e.by === 'auto' ? 'Added monthly' : '', cat: CATS[e.cat].name, cls: CATS[e.cat].need ? 'Essential' : 'Extra', who: nameOf(e.p), acc: '', amt: e.amt, sign: '', dim: false }));
+    const q = E.find.trim().toLowerCase(), list = mine.concat(theirs).filter(r => !q || [r.where, r.what, r.cat, r.cls, r.who, r.acc, r.amt, shortDay(r.d)].join(' ').toLowerCase().includes(q)), s = E.up ? 1 : -1;
+    return list.sort((a, b) => (a[E.by] < b[E.by] ? -s : a[E.by] > b[E.by] ? s : a.d < b.d ? 1 : -1));
+  }
+  const tableBody = () => { const l = tableRows(), tot = sum(l.filter(r => !r.dim && ['Essential', 'Extra', 'To decide', 'Part essential, part extra', 'Partly to decide'].includes(r.cls)).map(r => r.amt));
+    return `<table><thead><tr>${COLS.map(([k, n]) => `<th class="c-${k}" aria-sort="${E.by === k ? (E.up ? 'ascending' : 'descending') : 'none'}"><button data-a="hsortby" data-v="${k}">${n}${E.by === k ? `<span aria-hidden="true">${E.up ? ' ↑' : ' ↓'}</span>` : ''}</button></th>`).join('')}</tr></thead><tbody>${l.map(r => `<tr ${r.id ? `data-a="hedit" data-v="${r.id}" tabindex="0"` : ''} class="${r.dim ? 'dim' : ''}"><td class="c-d">${shortDay(r.d)}</td><td class="c-where">${esc(r.where)}</td><td class="c-what">${esc(r.what)}</td><td>${esc(r.cat)}</td><td>${CLS[r.cls] ? `<i class="dot ${CLS[r.cls]}"></i>` : ''}${esc(r.cls)}</td><td>${esc(r.who)}</td><td>${esc(r.acc)}</td><td class="c-amt">${r.sign}${rs(r.amt)}</td></tr>`).join('') || `<tr><td colspan="8" class="soft">${E.find ? 'Nothing matches.' : 'Nothing here yet.'}</td></tr>`}</tbody></table><p class="soft foot">${plural(l.length, 'row')}, ${r0(tot)} spent</p>`; };
+  const CLS = { Essential: 'fill-girls', Extra: 'fill-extra', 'To decide': 'fill-ask', 'Partly to decide': 'fill-ask', Saved: 'fill-me' };
+  const entriesTable = () => `<section class="wrap">${head('Entries')}${late()}${monthBar()}<div class="finder"><input type="search" id="hfind" placeholder="Search shop, item, category or amount" aria-label="Search entries" autocomplete="off" value="${esc(E.find)}"><div class="seg">${[['all', 'All'], ['me', 'Yours'], ['girls', 'The girls']].map(([k, l]) => `<button data-a="hwho" data-v="${k}" aria-pressed="${F === k}">${l}</button>`).join('')}</div></div><div class="card table" id="htable">${tableBody()}</div></section>`;
   function entriesScreen() {
+    if (desk()) return entriesTable();
     const ms = span(), list = within((F === 'girls' ? [] : spends()).concat(F === 'me' ? [] : girls()), ms);
     return `<section class="wrap">${head('Entries')}${late()}${monthBar()}<div class="seg">${[['all', 'All'], ['me', 'Yours'], ['girls', 'The girls']].map(([k, l]) => `<button data-a="hwho" data-v="${k}" aria-pressed="${F === k}">${l}</button>`).join('')}</div>
       <button class="btn" data-a="hlog">Add a spend</button>
@@ -405,6 +449,7 @@ window.HOME = (K => {
   const acts = {
     htab: v => { closeAll(); $('#toast').hidden = true; T = v; K.V().month = v === 'girls' ? today().slice(0, 7) : now(); K.V().span = 'month'; K.draw(); scrollTo(0, 0); },
     ins: v => INS && INS.act(v),
+    hsortby: v => { E = Object.assign(E, { up: E.by === v ? !E.up : !['d', 'amt'].includes(v), by: v }); $('#htable').innerHTML = tableBody(); },
     hwho: v => { F = v; K.draw(); }, hcat: catSheet, hlog: () => openLog(), hedit: openLog, hbill: id => openBill(id), hidea: v => openBill('', v.split('|')),
     hday: v => { grab(); D.d = v; redraw(); }, hkind: v => { grab(); D.kind = v; D.cat = ''; D.bill = ''; D.detail = ''; D.need = ''; D.whole = true; redraw(); }, hacc: v => { grab(); D.acc = D.acc === v ? '' : v; redraw(); },
     hpick: v => { const [k, x] = v.split(':'); grab(); if (D[k] !== x) { D.detail = ''; D.need = ''; } D[k] = x; D.chose = D.whole = true; $('#hpicks').innerHTML = picks(); },
@@ -430,7 +475,9 @@ window.HOME = (K => {
       if (!await sync(code) && $('#hjoinErr')) { b.disabled = false; $('#hjoinErr').textContent = why; }
     }
   });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches && ev.target.matches('tr[data-a=hedit]')) openLog(ev.target.dataset.v); });
   document.addEventListener('input', ev => {
+    if (ev.target.id === 'hfind') { E.find = ev.target.value; $('#htable').innerHTML = tableBody(); }
     if (ev.target.id === 'bamt') { B.amt = ev.target.value; $('#bsays').textContent = billSays(); }
     if (ev.target.id === 'hshop' && !D.id && !D.chose) { // what you chose for this place last time
       const s = ev.target.value.trim().toLowerCase(), e = s && spends().filter(x => (x.shop || '').toLowerCase() === s).sort((a, b) => b.v - a.v)[0], b = e && billOf(e);
@@ -455,10 +502,10 @@ window.HOME = (K => {
   return {
     acts, settings, tab: () => T,
     screen: () => L.code ? { home: homeScreen, insights: insightsScreen, entries: entriesScreen, bills: billsScreen }[T]() : waitCard(),
-    nav: () => { const n = sum(K.S().kids.map(k => Object.keys(K.waiting(k.id)).length)); $('#app').classList.toggle('wide', T === 'insights' && !!L.code); return `<nav class="five" aria-label="Main">${[['home', 'Home', X.house], ['insights', 'Insights', X.funds], ['entries', 'Entries', ICONS.money], ['bills', 'Bills', X.tax], ['girls', 'The girls' + (n ? ` (${n})` : ''), ICONS.pets]].map(([k, l, i]) => `<button data-a="htab" data-v="${k}" ${T === k ? 'aria-current="page"' : ''}>${i}${l}</button>`).join('')}</nav>`; },
+    nav: () => { const n = sum(K.S().kids.map(k => Object.keys(K.waiting(k.id)).length)); document.documentElement.classList.add('mac'); document.documentElement.dataset.tab = T; arrange(); return `<nav class="five" aria-label="Main">${[['home', 'Home', X.house], ['insights', 'Insights', X.funds], ['entries', 'Entries', ICONS.money], ['bills', 'Bills', X.tax], ['girls', 'The girls' + (n ? ` (${n})` : ''), ICONS.pets]].map(([k, l, i], n) => `<button data-a="htab" data-v="${k}" title="${l} (press ${n + 1})" ${T === k ? 'aria-current="page"' : ''}>${i}${l}</button>`).join('')}</nav>`; },
     undo: id => { const e = L.spends[id]; if (!e) return false; put(Object.assign({}, e, { del: !e.del })); K.draw(); $('#toast').hidden = true; return true; },
     // What the girls' sheet may hold of his: one number a month while sharing is on, and nothing once it is off.
     family: () => { const S = K.S(); if (!L.code || !L.last || (!S.share && !S.outShare)) return undefined; if (!S.share) return false; const out = {}; for (let m = first; m <= now(); m = mAdd(m, 1)) out[m] = Math.round(totals([m]).mine); return out; },
-    month: now, unsent, forget: () => { L = blank(); asking = ''; noteKey(''); T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
+    month: now, unsent, forget: () => { document.documentElement.classList.remove('mac'); L = blank(); asking = ''; noteKey(''); T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
   };
 })(window.KIT);

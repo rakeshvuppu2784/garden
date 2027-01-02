@@ -234,4 +234,39 @@ nav.five{grid-template-columns:repeat(5,1fr);padding-left:4px;padding-right:4px}
 .filters{display:grid;gap:8px}.ins .card .seg button{min-height:44px;font-size:14px;padding:0 4px}
 .tree{display:grid;gap:10px}.tree .i{width:24px;height:24px}.node{display:grid;gap:6px}.kids{display:grid;gap:8px;margin-left:12px;padding-left:12px;border-left:2px solid var(--line)}
 .leaf{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;text-align:start;min-height:44px}.leaf div{min-width:0}.leaf b{font-weight:600}.leaf small{display:block;color:var(--soft);font-size:14px}
-@media(min-width:900px){#app.wide{max-width:1240px}.ins .top{grid-template-columns:260px 1fr;align-items:center}.ins .cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}.ins .colA,.ins .colB{display:grid;gap:16px;min-width:0}.filters{grid-template-columns:3fr 2fr}}
+
+/* Dad's side on a Mac */
+@media(min-width:900px){
+html.mac body{font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+html.mac :is(h1,h2,h3,.big){font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+html.mac h1{font-size:20px}html.mac h2{font-size:15px}html.mac h3{font-size:13px}html.mac .big{font-size:28px}html.mac small,html.mac .soft,html.mac .day,html.mac .ins .pc,html.mac .leaf small,html.mac .entry small,html.mac .legend{font-size:12.5px}
+html.mac #app{max-width:none;margin:0 0 0 212px;padding:0;min-height:100vh}
+html.mac nav{inset:0 auto 0 0;width:212px;max-width:none;margin:0;display:flex;flex-direction:column;gap:2px;padding:18px 10px;background:#1B1936;border:0;border-right:1px solid var(--line)}
+html.mac nav::before{content:"Family spending";font-weight:600;font-size:12px;color:var(--soft);padding:0 10px 8px}
+html.mac nav button{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:32px;padding:0 10px;font-size:14px;font-weight:500;border-radius:7px;color:var(--ink)}html.mac nav button .i{width:18px;height:18px;color:#A9B9FF}
+html.mac nav button:hover{background:rgba(255,255,255,.05)}html.mac nav button[aria-current=page]{background:#45417A}
+html.mac .wrap{padding:0 24px 32px;gap:14px;max-width:1720px}
+html.mac .macbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;margin:0 -24px;padding:0 24px;background:rgba(18,17,39,.86);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);border-bottom:1px solid var(--line)}
+html.mac .tools{display:flex;align-items:center;gap:10px}html.mac .tools .row{gap:2px}html.mac .tools h2{min-width:112px;text-align:center;font-size:14px}html.mac .tools .seg button{padding:0 12px}
+html.mac .maccols{display:flex;gap:14px;align-items:flex-start}html.mac .maccols>div{flex:1 1 0;display:grid;gap:14px;align-content:start}html.mac .maccols>div:empty{display:none}
+html.mac .card{border-radius:12px;padding:16px;gap:10px;border:1px solid rgba(255,255,255,.05)}
+html.mac .icon{width:30px;height:30px;border-radius:7px}html.mac .icon .i{width:18px;height:18px}html.mac button.icon:hover{background:var(--raise)}
+html.mac .btn{min-height:32px;height:32px;padding:0 14px;border-radius:7px;font-size:13.5px;font-weight:600;width:auto;justify-self:start}html.mac .btn:hover{filter:brightness(1.07)}
+html.mac .link{min-height:26px;font-size:13.5px;font-weight:600}html.mac .link:hover{text-decoration:underline}
+html.mac .seg{border-radius:8px;padding:2px;background:var(--raise)}html.mac .seg button,html.mac .ins .card .seg button{min-height:26px;border-radius:6px;font-size:13px;font-weight:500;padding:0 10px}html.mac .card .seg{background:var(--page)}html.mac .seg button[aria-pressed=true]{background:#5A55A0}
+html.mac .chip{min-height:28px;padding:0 11px;border-radius:7px;font-size:13px;font-weight:500}html.mac .chips{margin:0;padding:0;flex-wrap:wrap}html.mac .card .chips{margin:0;padding:0}
+html.mac .entry{min-height:42px}html.mac .entry .icon{width:30px;height:30px;border-radius:8px}html.mac .hline,html.mac .leaf{min-height:32px;border-radius:6px}html.mac .lines .row{min-height:30px}html.mac button.entry:hover,html.mac button.leaf:hover,html.mac .lines .hline:hover,html.mac button.hbar:hover{background:rgba(255,255,255,.045)}
+html.mac .bar{font-size:13.5px}html.mac .bar .i,html.mac .tree .i,html.mac .chip .i{width:18px;height:18px}html.mac .bar.hbar{font-weight:500}html.mac .bar .t,html.mac .bar .t i,html.mac .split.thin,html.mac .split.thin i{height:7px}html.mac .split{height:14px}html.mac .split i{border-radius:4px}html.mac .entry+.ask{min-height:26px;margin:-6px 0 4px 42px}
+html.mac input,html.mac select{min-height:32px;height:32px;border-radius:7px;font-size:14px;padding-top:0;padding-bottom:0}html.mac input[type=checkbox]{width:16px;height:16px;min-height:0}html.mac .check{min-height:28px;gap:8px}html.mac .hamt[type=number]{height:44px;font:700 24px -apple-system,system-ui,sans-serif}
+html.mac dialog#sheet{margin:auto;width:560px;max-width:calc(100vw - 48px);max-height:86vh;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 70px rgba(0,0,0,.55);animation:macin .16s ease-out}html.mac dialog::backdrop{background:rgba(4,3,14,.5)}html.mac .sheet{padding:18px 20px 20px;gap:12px}
+html.mac .cats{grid-template-columns:repeat(4,1fr);gap:6px}html.mac .cats button{min-height:54px;border-radius:9px;font-size:12.5px;font-weight:500;gap:3px}html.mac .cats button .i{width:20px;height:20px}html.mac .cats button:hover{filter:brightness(1.15)}html.mac .sheet>.btn{justify-self:stretch;width:100%;height:34px}html.mac .sheet .row>.btn{flex:1}
+html.mac #toast{inset:auto 24px 24px auto;max-width:400px;min-height:44px;border-radius:10px;font-size:14px}html.mac #toast button{min-height:30px}
+html.mac .finder{display:flex;gap:12px;align-items:center}html.mac .finder input{flex:1;max-width:420px;padding:0 12px}html.mac .finder .seg{min-width:240px}html.mac input[type=search]{background:var(--card);border:1px solid var(--line);color:var(--ink)}html.mac .wrap>.seg{justify-self:start;min-width:320px}html.mac td:nth-child(n+4){white-space:nowrap}html.mac input[type=date]{max-width:170px}
+html.mac .table{padding:0;gap:0;overflow:hidden}html.mac table{width:100%;border-collapse:collapse;font-size:13.5px}html.mac th{padding:0;border-bottom:1px solid var(--line);text-align:start}html.mac th button{width:100%;height:32px;padding:0 12px;text-align:start;font-size:12px;font-weight:600;color:var(--soft)}html.mac th button:hover{color:var(--ink)}
+html.mac td{padding:8px 12px;vertical-align:top}html.mac tbody tr:nth-child(even){background:rgba(255,255,255,.022)}html.mac tr[data-a]{cursor:pointer}html.mac tr[data-a]:hover{background:rgba(111,134,240,.16)}html.mac .dim td{color:var(--soft)}html.mac .c-d{white-space:nowrap}html.mac td.c-where{font-weight:600}html.mac td.c-what{color:var(--soft);max-width:420px}html.mac .c-amt,html.mac th.c-amt button{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}html.mac .foot{padding:10px 12px;border-top:1px solid var(--line)}
+html.mac td i.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+html.mac #hjoin{max-width:440px;margin-top:40px}
+.ins .cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}.ins .colA,.ins .colB{display:grid;gap:14px;min-width:0}.filters{grid-template-columns:3fr 2fr}
+}
+@media(min-width:900px) and (max-width:1180px){html.mac :is(td,th):nth-child(7){display:none}html.mac td:nth-child(n+4):not(.c-amt){white-space:normal}html.mac td,html.mac th button{padding-left:8px;padding-right:8px}}
+@keyframes macin{from{opacity:0;transform:scale(.98)}}
