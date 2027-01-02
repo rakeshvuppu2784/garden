@@ -58,7 +58,7 @@ function skyFor() {
 }
 
 // days: [{ n, kind, label, fresh }], best: longest streak, next: the tree on its way
-function gardenArt({ days, best, next, sky, fresh, pets, buddy, still }) {
+function gardenArt({ days, best, next, sky, fresh, pets, buddy, still, party }) {
   const marks = pets ? TREATS : FLOWERS, got = (pets ? PETS : TREES).filter(t => t.days <= best);
   const trees = got.map((t, i) => ({ s: (pets ? PET_SPOTS : SPOTS)[i], art: treeArt(t), fresh: fresh === t.days, sky: pets && t.days === 365, say: pets && !still ? (t.cat ? 'cat' : 'dog') : '', name: t.en, at: i }));
   if (next) trees.push({ s: (pets ? PET_SPOTS : SPOTS)[got.length], art: pets ? BOX : SAPLING, sap: true });
@@ -90,7 +90,7 @@ function gardenArt({ days, best, next, sky, fresh, pets, buddy, still }) {
     <path d="M-10 356C110 340 280 340 400 356V366C280 350 110 350 -10 366Z" fill="#644A4C"/>`}
     ${buddy ? `<g transform="translate(198 354) scale(${stageOf(buddy.age).size})" ${buddy.still ? '' : `role="button" tabindex="0" data-a="play" aria-label="Play with ${buddy.name}"`}><g class="buddy ${buddy.mood === 'sleep' ? '' : 'roam near'}"><g class="act">${buddyArt(buddy, buddy.age, buddy.mood)}</g></g><g class="fx"></g></g>` : ''}
     ${pets ? (sky.night ? [[70, 236], [180, 214], [300, 240], [240, 196]].map((p, i) => `<circle class="glow" style="--d:${-i * .9}s" cx="${p[0]}" cy="${p[1]}" r="2.600" fill="#FFE27A"/>`).join('') : '<g class="fly"><g transform="translate(40 236)"><g class="wings"><path d="M0 0C-4 -12 -16 -12 -13 -3C-16 5 -5 7 0 0ZM0 0C4 -12 16 -12 13 -3C16 5 5 7 0 0Z" fill="#A66BEA"/></g><path d="M0 -5V5" stroke="#1B1A3A" stroke-width="2" stroke-linecap="round"/></g></g>') : ''}
-    ${bed}</svg>`;
+    ${party ? PARTY() : ''}${bed}</svg>`;
 }
 
 const I = (p, c) => `<svg viewBox="0 0 24 24" class="i${c ? ' c-' + c : ''}" aria-hidden="true">${p}</svg>`;
@@ -145,8 +145,13 @@ const PETS = [
   { days: 365, en: 'Star dog',        de: 'Sternenhund',     ears: 'flop',  fur: '#3D5BF0', lit: '#8FA2FF', ear: '#2A3FB8', mark: 'stars', dark: '#FFE27A', collar: '#FFD84D' }
 ];
 
+const HAT = '<path d="M-14 -93L0 -128L14 -93Q0 -86 -14 -93Z" fill="#F0508C"/><path d="M-10 -103L8 -108M-6 -113L5 -116" stroke="#FFD84D" stroke-width="3.500" stroke-linecap="round"/><circle cy="-129" r="5" fill="#FFD84D"/>';
+// Balloons and bunting, on her birthday only.
+const balloon = (x, y, c, i) => `<g transform="translate(${x} ${y})"><g class="bob" style="--d:${-i * .8}s"><path d="M0 20Q-5 40 2 62" fill="none" stroke="#fff" stroke-width="1.500" opacity=".7"/><path d="M-4 23L0 17L4 23Z" fill="${c}"/><ellipse rx="15" ry="19" fill="${c}"/><ellipse cx="-5" cy="-7" rx="3.500" ry="5.500" fill="#fff" opacity=".55"/></g></g>`;
+const PARTY = () => `<g aria-hidden="true"><path d="M0 205Q195 223 390 205" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>${Array.from({ length: 12 }, (_, i) => `<path d="M${i * 33 + 6} ${206 + Math.sin(i / 11 * Math.PI) * 7}h20l-10 19Z" fill="${['#F0508C', '#FFD84D', '#5AC8FA', '#7BD08F'][i % 4]}"/>`).join('')}${[[34, 262, '#F0508C'], [66, 246, '#FFD84D'], [356, 250, '#5AC8FA'], [326, 268, '#A66BEA']].map((b, i) => balloon(...b, i)).join('')}</g>`;
+
 // Each pet sits on 0,0, facing us, about 105 high.
-function petArt(t, mood, baby) {
+function petArt(t, mood, baby, hat) {
   const ink = '#1B1A3A', edge = /^#F{6}$/i.test(t.fur) ? ` stroke="#CFCBDD" stroke-width="2"` : '';
   const night = t.fur === '#3A3547', eye = t.eye || ink, line = night ? '#C9C3DA' : ink;
   const star = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -7L2 -2L7 0L2 2L0 7L-2 2L-7 0L-2 -2Z" fill="${t.dark}"/>`;
@@ -176,7 +181,7 @@ function petArt(t, mood, baby) {
   const collar = `<path d="M-17 -49C-8 -43 8 -43 17 -49" fill="none" stroke="${t.collar}" stroke-width="6" stroke-linecap="round"/><circle cy="-41" r="4.500" fill="#FFD84D" stroke="#C98A0B" stroke-width="1.300"/>`;
   // The moving parts: tail, ears, eyes, tongue and head each have their own motion (see styles.css).
   const low = `<g class="tail ${t.cat ? 'slow' : ''}">${tail}</g><g class="chestm">${body}${chest}${coat}</g>${paws}`;
-  const high = `<g class="headm"><g class="ears">${back}</g>${head}${mark}${t.mark === 'mask' || t.mark === 'brow' ? '' : muzzle}<g class="flops">${flop}</g><g class="${mood ? '' : 'blink'}">${eyes}</g>${face}</g>${collar}`;
+  const high = `<g class="headm"><g class="ears">${back}</g>${head}${mark}${t.mark === 'mask' || t.mark === 'brow' ? '' : muzzle}<g class="flops">${flop}</g><g class="${mood ? '' : 'blink'}">${eyes}</g>${face}${hat ? HAT : ''}</g>${collar}`;
   return `<g class="pet" style="--d:${-((t.days || 3) * 7 % 43) / 10}s">${baby ? `<g transform="scale(.76)">${low}</g><g transform="translate(0 12)">${high}</g>` : low + high}</g>`;
 }
 // Her own first pet. She picks one and names it, and it grows as she logs.
@@ -188,7 +193,7 @@ const BUDDIES = {
 };
 const STAGES = [{ days: 0, name: 'Baby', size: .98 }, { days: 7, name: 'Growing up', size: 1.12 }, { days: 30, name: 'Grown up', size: 1.36 }];
 const stageOf = age => STAGES.filter(x => age >= x.days).pop();
-const buddyArt = (b, age, mood) => petArt(BUDDIES[b.k] || BUDDIES.gold, mood, age < 7) + (mood === 'sleep' ? '<path class="zzz" d="M34 -92h9l-9 10h9M46 -110h7l-7 8h7" fill="none" stroke="#3D5BF0" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>' : '');
+const buddyArt = (b, age, mood) => petArt(BUDDIES[b.k] || BUDDIES.gold, mood, age < 7, b.hat) + (mood === 'sleep' ? '<path class="zzz" d="M34 -92h9l-9 10h9M46 -110h7l-7 8h7" fill="none" stroke="#3D5BF0" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>' : '');
 const HEART = '<path d="M0 6C-9 0 -10 -7 -5 -8.500C-2 -9.300 0 -6 0 -5C0 -6 2 -9.300 5 -8.500C10 -7 9 0 0 6Z"/>';
 // The next pet waits in its box.
 const BOX = '<path d="M-15 -26L-20 -45L-6 -34ZM15 -26L20 -45L6 -34Z" fill="#8B7B86"/><path d="M-19 -24C-19 -40 19 -40 19 -24Z" fill="#8B7B86"/><circle cx="-7" cy="-29" r="2.500" fill="#fff"/><circle cx="7" cy="-29" r="2.500" fill="#fff"/><rect x="-24" y="-25" width="48" height="26" rx="3" fill="#D9A766"/><path d="M-24 -25L-32 -18L-24 -14ZM24 -25L32 -18L24 -14Z" fill="#C08C4B"/><rect x="-5" y="-25" width="10" height="26" fill="#EBC48C"/>';
@@ -213,7 +218,7 @@ const LOOKS = {
     title: n => `${n}’s garden`, opens: 'Your garden opens', ready: 'Your garden is ready', first: 'grows your first tree', next: 'Next tree', stay: 'Trees you grow stay for good.', all: 'Your trees',
     off: 'rain day', covers: 'waters', covered: 'A rain day watered this one', offLabel: 'watered by a rain day', grew: 'Your garden grew.', praise: 'Done. Nicely grown.', keep: 'it’s yours to keep', take: 'Plant it',
     w: { list: 'Maybe list', tab: 'Maybe', listSays: 'Want something? Park it here first, then decide. The more it costs, the longer it waits.', park: 'Park it', instead: 'Park it instead', held: 'Parked', isHeld: 'is parked', starts: d => `Parking starts on ${d}.`, off: 'let go', sav: 'savings', Sav: 'Savings', would: x => `If you stopped here, your savings would be ${x} next month.`,
-      money: 'Where it goes', week: 'This week’s challenge', think: ['Think over one thing before buying it', 'Add it to your Maybe list.'], bell: 'Want a nudge at 8:30 pm?', bellName: '8:30 pm reminder', bellOn: 'Your 8:30 pm nudge is on', badges: ['Glad I did', 'Sorter', 'Slept on it', 'Money left over', 'Let it go', 'Looked back'], pay: { full: 'Full bloom', most: 'Nearly in bloom', goal: 'Big harvest', quiet: 'Dry spell', owed: 'Overwatered' }, pick: m => `Pick one thing for ${m}`,
+      money: 'Where it goes', week: 'This week’s challenge', think: ['Think over one thing before buying it', 'Add it to your Maybe list.'], bell: 'Want a nudge at 8:30 pm?', bellName: '8:30 pm reminder', bellOn: 'Your 8:30 pm nudge is on', badges: ['Glad I did', 'Sorter', 'Slept on it', 'Money left over', 'Let it go', 'Looked back'], pay: { full: 'Full bloom', most: 'Nearly in bloom', goal: 'Big harvest', owed: 'Borrowed ahead' }, pick: m => `Pick one thing for ${m}`,
       hello: n => `Welcome, ${n}`, tPark: 'Want something? Park it', tMoney: 'See where it goes', tBack: 'Look back each month' },
     month: m => `Your ${m} garden`, each: 'One daisy for each.', mark: 'flowers', badge: ['First seed', 'Full bloom'], welcome: 'This garden is yours. Log your spending each day and something grows.', streak: 'Keep the streak, grow trees', streakSays: 'Three days in a row grows your first. Rain days cover the odd day you miss.'
   },
@@ -222,7 +227,7 @@ const LOOKS = {
     title: n => `${n}’s Kennel Club`, opens: 'Your Kennel Club opens', ready: 'Your Kennel Club is ready', first: 'brings your first pet home', next: 'Next pet', stay: 'Pets you bring home stay for good.', all: 'Your pets',
     off: 'nap day', covers: 'covers', covered: 'A nap day covered this one', offLabel: 'covered by a nap day', grew: 'Your pets got a treat.', praise: 'Done. Treats all round.', keep: 'now this one lives with you', take: 'Bring it home',
     w: { list: 'Leash list', tab: 'Leash', listSays: 'Want something? Put it on the leash first, then decide. The more it costs, the longer it waits.', park: 'Leash it', instead: 'Leash it instead', held: 'On the leash', isHeld: 'goes on the leash', starts: d => `The leash is ready on ${d}.`, off: 'let off the leash', sav: 'treat jar', Sav: 'Treat jar', would: x => `If you stopped here, your treat jar would hold ${x} next month.`,
-      money: 'The money trail', week: 'This week’s trick', think: ['Put one thing on the leash before buying it', 'Add it to your Leash list.'], bell: 'Ring the dinner bell at 8:30 pm?', bellName: 'Dinner bell at 8:30 pm', bellOn: 'Your 8:30 pm dinner bell is on', badges: ['Good taste', 'Sharp nose', 'Good sit', 'Treats saved', 'Off the leash', 'Did the rounds'], pay: { full: 'Best in show', most: 'Runner-up', goal: 'Fetched it', quiet: 'In the doghouse', owed: 'Chewed the budget' }, pick: m => `Teach one new trick in ${m}`,
+      money: 'The money trail', week: 'This week’s trick', think: ['Put one thing on the leash before buying it', 'Add it to your Leash list.'], bell: 'Ring the dinner bell at 8:30 pm?', bellName: 'Dinner bell at 8:30 pm', bellOn: 'Your 8:30 pm dinner bell is on', badges: ['Good taste', 'Sharp nose', 'Good sit', 'Treats saved', 'Off the leash', 'Did the rounds'], pay: { full: 'Best in show', most: 'Runner-up', goal: 'Fetched it', owed: 'Borrowed some treats' }, pick: m => `Teach one new trick in ${m}`,
       hello: n => `Welcome, Pet Parent ${n}`, tPark: 'Want something? Leash it', tMoney: 'Follow the money trail', tBack: 'Do the rounds each month' },
     month: m => `Your ${m} at the club`, each: 'One bone for each.', mark: 'treats', badge: ['First paw print', 'Full house'], welcome: 'This Kennel Club is yours. Log your spending each day and your pets get a treat.', streak: 'Keep the streak, bring pets home', streakSays: 'Three days in a row brings your first. Nap days cover the odd day you miss.'
   }

@@ -48,14 +48,14 @@ window.INSIGHTS = H => {
 
   /* ---------- savings ---------- */
   function savingCard(ms) {
-    const t = H.totals(ms), all = t.income + t.before, left = Math.max(0, H.leftOf(t).left), rest = Math.max(0, all - t.kept - left), funds = [];
+    const t = H.totals(ms), all = H.leftOf(t).all, left = Math.max(0, H.leftOf(t).left), rest = Math.max(0, all - t.kept - left), funds = [];
     if (!t.income) return '';
     const pd = H.paydays(); H.standing().filter(e => H.kindOf(e.cat) === 'saved' && !H.billOf(e) && ms.includes(payMonth(e.d, pd))).forEach(e => funds.push({ k: e.detail || e.shop || cname(e.cat), amt: e.amt }));
     t.bills.forEach(x => { const b = H.bill(x.id); if (H.kindOf(b.cat) === 'saved') funds.push({ k: b.name, amt: x.amt }); });
     const by = {}; funds.forEach(f => { by[f.k] = (by[f.k] || 0) + f.amt; }); const list = Object.entries(by).sort((a, b) => b[1] - a[1]), seg = (c, a) => a > 0 ? `<i class="${c}" style="flex:${a}"></i>` : '', row = (c, l, a) => `<div class="row between"><span class="key"><i class="${c}"></i>${l}</span><span><b>${r0(a)}</b> <span class="soft pc">${pct(a, all)}</span></span></div>`;
     return `<div class="card o2"><h2>Saving</h2><div><div class="big left">${pct(t.kept, t.income)}</div><p class="soft">of your salary is invested${left ? `. If what’s left stays unspent too, you keep ${pct(t.kept + left, all)} of everything you had` : ''}.</p></div>
       <div class="split" aria-hidden="true">${seg('fill-me', t.kept)}${seg('fill-rest', rest)}${seg('fill-left', left)}</div>${row('fill-me', 'Invested', t.kept)}${row('fill-rest', 'Spent or set aside', rest)}${row('fill-left', 'Left to spend', left)}
-      ${t.before ? `<p class="soft">Shares are of salary plus the ${r0(t.before)} already in the bank.</p>` : ''}
+      ${all > t.income + 1 ? `<p class="soft">Shares are of salary plus the ${r0(all - t.income)} you already had or received.</p>` : ''}
       ${list.length ? `<h3>Where it’s invested</h3>${list.map(([k, a]) => `<div class="bar hbar"><span class="nm">${esc(k)}</span><b>${r0(a)}</b><span class="t"><i class="fill-me" style="width:${Math.max(1, a / list[0][1] * 100)}%"></i></span></div>`).join('')}` : ''}</div>`;
   }
 

@@ -27,6 +27,8 @@ var HOMECATS = {
   got:       { name: 'Money received', kind: 'in' },
   before: { name: 'Already in the bank', kind: 'carry' },
   owed: { name: 'Card dues from before', kind: 'owed' },
+  less: { name: 'Balance correction', kind: 'less' },
+  check: { name: 'Bank balance checked', kind: 'note' },
   meal:      { name: 'Meal card allowance', kind: 'meal' }
 };
 
@@ -162,13 +164,15 @@ function girlsPaid(spends, girls) {
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
 function monthOf(m, spends, bills, girls, hers, paydays) {
-  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, before: 0, owed: 0, need: 0, want: 0, ask: 0, split: {}, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
+  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, before: 0, owed: 0, got: 0, need: 0, want: 0, ask: 0, split: {}, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
   spends = spends.filter(function (e) { return !off[e.id]; });
   hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
   var put = function (cat, amt, sub, need) {
     var k = HOMECATS[cat] ? HOMECATS[cat].kind : 'spent', c = HOMECATS[cat] ? cat : 'misc';
-    if (k === 'in') return;
+    if (k === 'note') return;
+    if (k === 'in') { out.got += amt; return; }
     if (k === 'carry') { out.before += amt; return; } // what the account already held on payday, and card purchases made before it
+    if (k === 'less') { out.before -= amt; return; }
     if (k === 'owed') { out.owed += amt; return; }
     if (k === 'meal') { out.meal += amt; return; }
     if (k === 'moved') out.moved += amt;
@@ -204,4 +208,38 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
   var less = out.back; ['want', 'ask', 'need'].forEach(function (k) { var x = Math.min(less, out[k]); out[k] -= x; less -= x; });
   out.total = out.mine + out.girls;
   return out;
+}
+
+// What one entry did to the bank account, UPI Lite included. Paying by credit card, meal card or cash does not touch it;
+// the card bill or the cash withdrawal does. A cancelled purchase and its refund are both real, so both count here.
+function cashOf(e) {
+  var k = (HOMECATS[e.cat] || HOMECATS.misc).kind, away = /credit|meal|^cash/i.test(e.acc || '');
+  if (e.del || ['note', 'meal', 'owed'].includes(k) || e.cat === 'own') return 0;
+  if (['income', 'in', 'carry'].includes(k)) return e.amt;
+  if (k === 'refund') return away ? 0 : e.amt;
+  if (k === 'less' || e.cat === 'cardbill' || (e.cat === 'logged' && !away)) return -e.amt;
+  if (e.cat === 'topup') return /lite/i.test(e.shop || '') ? 0 : -e.amt;
+  return away ? 0 : -e.amt;
+}
+// What the bank account should hold, from everything known since the first payday.
+// A girl's entry counts when no bank email about it has come in.
+function bankNow(spends, girls) {
+  var off = cancelledIn(spends), hers = girlsPaid(spends.filter(function (e) { return !off[e.id]; }), girls), seen = {}, t = 0;
+  Object.keys(hers).forEach(function (id) { seen[hers[id].id] = true; });
+  spends.forEach(function (e) { t += cashOf(e); });
+  girls.forEach(function (g) { if (!g.del && g.by !== 'auto' && g.cat !== 'none' && !seen[g.id]) t -= g.amt; });
+  return Math.round(t * 100) / 100;
+}
+// The month whose opening balance has not been checked yet: its salary is in, and no balance was typed since. '' when all is well.
+function checkDue(spends, today) {
+  var p = paydaysIn(spends), m = payMonth(today, p), from = paydayOf(prevMonth(m), p), on = spends.filter(function (e) { return !e.del && e.d >= from; });
+  return on.some(function (e) { return e.cat === 'salary'; }) && !on.some(function (e) { return e.cat === 'check'; }) ? m : '';
+}
+function prevMonth(m) { var y = +m.slice(0, 4), n = +m.slice(5); return n === 1 ? y - 1 + '-12' : y + '-' + (n < 11 ? '0' : '') + (n - 1); }
+// Payments from the last two weeks that only he can explain: no category yet, or one that could be an essential or an extra.
+function askNow(spends, today) {
+  var off = cancelledIn(spends), from = new Date(Date.parse(today) - 14 * 864e5).toISOString().slice(0, 10);
+  return spends.filter(function (e) { return !e.del && !off[e.id] && !e.bill && e.d >= from && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent'; }).map(function (e) {
+    return { id: e.id, d: e.d, amt: e.amt, shop: e.shop, why: e.cat === 'unsorted' ? 'sort' : shareOut(e).some(function (x) { return !x.need; }) ? 'need' : '' };
+  }).filter(function (x) { return x.why; });
 }

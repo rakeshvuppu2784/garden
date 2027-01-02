@@ -115,8 +115,8 @@ function totalsOf(entries) {
 // month ends moves to savings. Spending past it, or a want marked "use my savings", comes out of savings.
 // Badges that move real money. Shares are of that month's pocket money. They settle on the 2nd, once the last
 // day of the month can no longer be logged. Bonuses go to savings; deductions come off the new month's pocket money.
-// Only logging and overspending ever cost anything. What she buys never does.
-var REWARDS = { full: 0.1, most: 0.05, mostDays: 25, goal: 0.05, goalSize: 0.5, quiet: 0.05, quietDays: 15, owedMax: 0.25 };
+// Only spending past pocket money and savings ever costs anything. Missed days and what she buys never do.
+var REWARDS = { full: 0.1, most: 0.05, mostDays: 25, goal: 0.05, goalSize: 0.5, owedMax: 0.25 };
 function daysIn(m) {
   return +addDays(addDays(m + '-28', 7).slice(0, 7) + '-01', -1).slice(8);
 }
@@ -133,18 +133,29 @@ function rewardsOf(entries, st, m, base, past, practice, today) {
   var r = recordOf(st, m, today), list = [], add = function (k, amt) { if (amt) list.push({ k: k, amt: Math.round(amt) }); };
   if (r.on === r.len) add('full', base * REWARDS.full); else if (r.on >= REWARDS.mostDays) add('most', base * REWARDS.most);
   if (entries.some(function (e) { return !e.del && e.pot && e.d.slice(0, 7) === m && CATS[e.cat] && !CATS[e.cat].need && e.amt >= base * REWARDS.goalSize; })) add('goal', base * REWARDS.goal);
-  if (!practice && r.on < REWARDS.quietDays) add('quiet', -base * REWARDS.quiet);
   if (!practice && past) add('owed', -Math.min(past, base * REWARDS.owedMax));
   return list;
 }
 
-function walletOf(entries, pocket, allowance, from, today, st) {
+// Birthday money: lands in savings by itself some days before her birthday, every year.
+var GIFT = { amt: 2500, days: 10 };
+function giftsOf(bday, upTo) {
+  var out = [];
+  if (/^\d\d-\d\d$/.test(bday || '')) for (var y = +START.slice(0, 4); y <= +upTo.slice(0, 4) + 1; y++) {
+    var d = addDays(y + '-' + bday, -GIFT.days);
+    if (d >= START && d <= upTo) out.push({ d: d, day: y + '-' + bday, amt: GIFT.amt });
+  }
+  return out;
+}
+
+function walletOf(entries, pocket, allowance, from, today, st, gifts) {
   var now = today.slice(0, 7), w = { pot: 0, months: {}, now: null };
   for (var m = from; m <= now; m = addDays(m + '-28', 7).slice(0, 7)) {
     var got = pocket && pocket[m] !== undefined ? pocket[m] : allowance, asked = 0, used = 0, gross = got, prev = w.months[addDays(m + '-01', -1).slice(0, 7)], badges = [], bonus = 0;
     if (st && prev && today >= m + '-02') badges = rewardsOf(entries, st, addDays(m + '-01', -1).slice(0, 7), prev.gross, prev.past, addDays(m + '-01', -1).slice(0, 7) === from, today);
     badges.forEach(function (b) { if (b.amt > 0) bonus += b.amt; else got += b.amt; });
-    w.pot += bonus;
+    var gift = (gifts || []).reduce(function (a, g) { return a + (g.d.slice(0, 7) === m && g.d <= today ? g.amt : 0); }, 0);
+    w.pot += bonus + gift;
     entries.forEach(function (e) {
       if (e.del || e.d.slice(0, 7) !== m || !CATS[e.cat] || CATS[e.cat].need) return;
       if (e.pot) asked += e.amt; else used += e.amt;
@@ -153,7 +164,7 @@ function walletOf(entries, pocket, allowance, from, today, st) {
     w.pot -= take; used += asked - take;
     var more = Math.min(w.pot, Math.max(0, used - got));
     w.pot -= more;
-    var x = { got: got, gross: gross, bonus: bonus, badges: badges, spent: used - more, left: Math.max(0, got - used), past: Math.max(0, used - got - more), out: take + more, saved: 0, before: before };
+    var x = { got: got, gross: gross, bonus: bonus, gift: gift, badges: badges, spent: used - more, left: Math.max(0, got - used), past: Math.max(0, used - got - more), out: take + more, saved: 0, before: before };
     if (m < now) { x.saved = x.left; w.pot += x.left; }
     x.pot = w.pot;
     w.months[m] = x;
