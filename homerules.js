@@ -25,6 +25,8 @@ var HOMECATS = {
   unsorted:  { name: 'To sort', kind: 'spent' },
   refund:    { name: 'Refund or paid back', kind: 'refund' },
   got:       { name: 'Money received', kind: 'in' },
+  before: { name: 'Already in the bank', kind: 'carry' },
+  owed: { name: 'Card dues from before', kind: 'owed' },
   meal:      { name: 'Meal card allowance', kind: 'meal' }
 };
 
@@ -44,12 +46,27 @@ var DETAILS = {
   tax:       ['Income tax', 'Bank charges', 'Fees'],
   misc:      ['Cash', 'To a person', 'Other']
 };
+// Essential ('need') or extra ('want') on his side. '' means it could be either, so he is asked. His own answer always comes first.
+var NEEDS = {
+  groceries: ['need', { 'Snacks and sweets': 'want', 'Drinks': 'want' }], eatout: ['want', { 'Office food': 'need' }],
+  house: ['need', { 'Furniture': '', 'Home improvement': '' }], utility: ['need', {}], transport: ['need', {}],
+  buy: ['', { 'Exam books': 'need', 'Skin and body care': 'need', 'Gadgets': 'want', '3D printing': 'want', 'Home and decor': 'want', 'Nails and make-up': 'want', 'Gym and sports': 'want', 'Books': 'want' }],
+  medical: ['need', { 'Supplements': '' }], subs: ['', { 'Video': 'want', 'Music': 'want', 'Learning': 'need' }], outing: ['want', {}],
+  kin: ['', { 'Gifts': 'want', 'Celebrations': 'want', 'Money to family': 'need' }], insure: ['need', {}], tax: ['need', {}]
+};
+function needOf(cat, detail, name) {
+  var n = NEEDS[cat]; if (!n) return '';
+  if (detail && n[1][detail] !== undefined) return n[1][detail];
+  if (cat === 'subs' && /netflix|youtube|hotstar|prime|spotify|music|jiocinema|sonyliv|zee5/i.test(name || '')) return 'want';
+  return n[0];
+}
+function billNeed(b) { return b.need || needOf(b.cat, '', b.name); }
 // A payment with a receipt is shared out between what was bought; delivery and fees go along in proportion.
 function shareOut(e) {
   var items = (e.items || []).filter(function (i) { return i.a > 0; }), all = items.reduce(function (s, i) { return s + i.a; }, 0);
-  if (!all || e.bill) return [{ cat: e.cat, sub: e.detail || '', amt: e.amt }];
+  if (!all || e.bill) return [{ cat: e.cat, sub: e.detail || '', amt: e.amt, need: e.need || needOf(e.cat, e.detail, e.shop) }];
   if (!e.whole && all < e.amt * 0.6) items = items.concat({ c: e.cat, s: e.detail || '', a: e.amt - all }), all = e.amt; // only some of it was itemised
-  return items.map(function (i) { return { cat: i.c || e.cat, sub: i.s || '', amt: e.amt * i.a / all }; });
+  return items.map(function (i) { return { cat: i.c || e.cat, sub: i.s || '', amt: e.amt * i.a / all, need: i.w || e.need || needOf(i.c || e.cat, i.s, i.n || e.shop), name: i.n || '' }; });
 }
 
 // A bill's amounts, as written in the sheet: '2027-01=2000/1, 2027-05=2200/1'.
@@ -145,12 +162,14 @@ function girlsPaid(spends, girls) {
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
 function monthOf(m, spends, bills, girls, hers, paydays) {
-  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
+  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, before: 0, owed: 0, need: 0, want: 0, ask: 0, split: {}, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
   spends = spends.filter(function (e) { return !off[e.id]; });
   hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
-  var put = function (cat, amt, sub) {
+  var put = function (cat, amt, sub, need) {
     var k = HOMECATS[cat] ? HOMECATS[cat].kind : 'spent', c = HOMECATS[cat] ? cat : 'misc';
     if (k === 'in') return;
+    if (k === 'carry') { out.before += amt; return; } // what the account already held on payday, and card purchases made before it
+    if (k === 'owed') { out.owed += amt; return; }
     if (k === 'meal') { out.meal += amt; return; }
     if (k === 'moved') out.moved += amt;
     else if (k === 'refund') { out.back += amt; out.mine -= amt; }
@@ -158,6 +177,8 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
     else if (k === 'saved') { out.saved[c] = (out.saved[c] || 0) + amt; out.kept += amt; }
     else {
       out.cats[c] = (out.cats[c] || 0) + amt; out.mine += amt;
+      need = need === 'need' || need === 'want' ? need : 'ask'; out[need] += amt;
+      out.split[c] = out.split[c] || { need: 0, want: 0, ask: 0 }; out.split[c][need] += amt;
       out.subs[c] = out.subs[c] || {}; sub = sub || 'Not detailed yet'; out.subs[c][sub] = (out.subs[c][sub] || 0) + amt;
     }
   };
@@ -169,16 +190,18 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
     var b = e.bill && byId[e.bill], at = b ? billMonth(b, e.d, paydays) : payMonth(e.d, paydays);
     if (at !== m) return;
     if (b && billRate(b, m)) paid[e.bill] = (paid[e.bill] || 0) + e.amt;
-    else shareOut(e).forEach(function (x) { put(x.cat, x.amt, x.sub); });
+    else shareOut(e).forEach(function (x) { put(x.cat, x.amt, x.sub, x.need); });
   });
   bills.forEach(function (b) {
     var r = billRate(b, m); if (!r || (HOMECATS[b.cat] && HOMECATS[b.cat].kind === 'income' && out.income)) return; // the real salary wins
     var amt = r.every === 1 && paid[b.id] ? paid[b.id] : Math.round(r.amt / r.every);
     if (b.ahead === 'girls') out.girlsAhead += amt;
-    else { put(b.cat, amt, b.name); if (b.ahead) out.ahead += amt; }
+    else { put(b.cat, amt, b.name, billNeed(b)); if (b.ahead) out.ahead += amt; }
     out.bills.push({ id: b.id, ahead: b.ahead || '', amt: amt, paid: paid[b.id] || 0, rate: r });
   });
   girls.forEach(function (e) { if (!e.del && e.cat !== 'none' && e.d.slice(0, 7) === m) out.girls += e.amt; });
+  // money back lowers the extras first, so the three parts always add up to what he spent
+  var less = out.back; ['want', 'ask', 'need'].forEach(function (k) { var x = Math.min(less, out[k]); out[k] -= x; less -= x; });
   out.total = out.mine + out.girls;
   return out;
 }

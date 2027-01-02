@@ -17,7 +17,7 @@ async function dayWords(say) {
   try {
     const key = await (await (await caches.open('home-key')).match('home-key')).json();
     const j = JSON.parse(await (await fetch(key.api, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code: key.code }) })).text());
-    const list = j.spends.filter(x => x.d === say.day && !['cardbill', 'own', 'topup', 'logged', 'refund', 'got', 'meal', 'salary'].includes(x.cat)), rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
+    const list = j.spends.filter(x => x.d === say.day && !['cardbill', 'own', 'topup', 'logged', 'refund', 'got', 'meal', 'salary', 'before', 'owed'].includes(x.cat)), rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
     if (!list.length) return 'No payments came in today. Tap if something is missing.';
     return `${list.length === 1 ? '1 payment' : list.length + ' payments'}, ${rs(list.reduce((a, x) => a + x.amt, 0))}. Tap to add details.\n` + list.slice(0, 5).map(x => `${x.shop || 'Spend'} ${rs(x.amt)}${x.detail ? ', ' + x.detail : x.cat === 'unsorted' ? ', to sort' : ''}`).join('\n') + (list.length > 5 ? `\nand ${list.length - 5} more` : '');
   } catch (err) { return say.b; } finally { clearTimeout(limit); }

@@ -213,6 +213,7 @@ hr{border:0;border-top:2px solid var(--line);margin:0;width:100%}
 /* Dad's side */
 .fill-me{background:#6F86F0}.fill-girls{background:#D08A1E}.fill-extra{background:#D9548A}
 .tint-me{background:#2C3263;color:#B9C4FF}.tint-girls{background:#45331A;color:#F2BE6A}
+.fill-ask{background:repeating-linear-gradient(45deg,#A9A7C9 0 3px,#3A3765 3px 6px)}.split.thin{height:10px;gap:2px}.split.thin i{height:10px;border-radius:3px}.side{display:grid;gap:8px}.side+.side{margin-top:10px}.hline .key{text-decoration:none}
 .key{display:flex;align-items:center;gap:10px}.key i{width:14px;height:14px;border-radius:4px}
 .hbar{width:100%;text-align:start;font-weight:600;min-height:44px}.hline{width:100%;text-align:start;min-height:44px}
 .hamt[type=number]{height:64px;font-size:30px;font-family:Bricolage,system-ui,sans-serif;font-weight:800}
