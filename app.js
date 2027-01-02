@@ -475,14 +475,14 @@ function farTo(m) {
   return [y ? plural(y, 'year') : '', r ? plural(r, 'month') : ''].filter(Boolean).join(' and ');
 }
 const twoBar = (put, grew, other) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>${other ? 'saved' : 'saved by Dad'}</span><span><b>${rs(grew)}</b>added by time</span></div>`;
-function roadCard(o, other) {
+function roadCard(o) {
   if (monthsTo(today(), GRAD) < 1) return '';
   const now = today().slice(0, 7), at = o.at.slice(0, 7), paid = Object.keys(o.m || {}).filter(k => k <= now && o.m[k].rate > 0).sort(), past = paid.filter(k => k < now), use = past.length ? past.slice(-12) : paid, pace = use.length ? sum(use.map(k => o.m[k].kept)) / use.length : 0;
   const stops = [[SSC.ask.slice(0, 7), 'SSC results'], [`${SCHOOL + 2}-03`, 'Intermediate finished'], [`${SCHOOL + 2}-08`, 'College begins'], [GRAD, 'Graduation']].filter(x => x[0] > now), by = m => o.worth > 0 && pace > 0 ? `<b>${nearly(o.worth + pace * Math.max(0, monthsTo(at, m)))}</b>` : '';
-  return `<div class="till"><p>${other ? 'The girls’ graduation' : 'Your graduation'}</p><div class="big">${longMonth(GRAD)}</div><p class="soft">${farTo(GRAD)} from now</p>
-    <div class="row between soft roadhead"><span>${other ? 'Their road there' : 'Your road there'}</span>${by(now) ? '<span>Put away by then</span>' : ''}</div>
+  return `<div class="till"><p>Your graduation</p><div class="big">${longMonth(GRAD)}</div><p class="soft">${farTo(GRAD)} from now</p>
+    <div class="row between soft roadhead"><span>Your road there</span>${by(now) ? '<span>Put away by then</span>' : ''}</div>
     <ol class="road"><li class="on"><div><b>Today</b></div>${o.worth > 0 ? `<b>${about(o.worth)}</b>` : ''}</li>${stops.map(x => `<li class="${x[0] === GRAD ? 'end' : ''}"><div><b>${x[1]}</b><small>${longMonth(x[0])}</small></div>${by(x[0])}</li>`).join('')}</ol>
-    ${by(now) ? `<p class="soft">${other ? `If saving goes on ${use.length > 1 ? 'as it has' : `as it did in ${mName(use[0])}`}` : `If Dad keeps saving ${use.length > 1 ? 'as he has been' : `as he did in ${mName(use[0])}`}`}, before any growth. Graduation is for a four-year degree.</p>` : ''}</div>`;
+    ${by(now) ? `<p class="soft">If Dad keeps saving ${use.length > 1 ? 'as he has been' : `as he did in ${mName(use[0])}`}, before any growth. Graduation is for a four-year degree.</p>` : ''}</div>`;
 }
 // A true-to-scale pie. The thinnest slice reaches out a little so it can be seen at all.
 function pie(parts) {
@@ -497,8 +497,8 @@ function hundredCard(o, other) {
   return `<div class="card"><h2>Where ₹100 of ${other ? 'his' : 'Dad’s'} salary went</h2><p class="soft">${longMonth(m)}</p><div class="piebox">${pie(parts)}
     <div class="split4">${parts.map(p => `<div><i class="k-${p.k}"></i><span>${p.l}</span><b>${p.say}</b></div>`).join('')}</div></div></div>`;
 }
-const grownCard = (o, other) => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>${other ? 'Savings so far' : 'Dad’s savings so far'}</h2><div class="big left">${rs(o.worth)}</div>${twoBar(o.worth - o.grown, o.grown, other)}</div>` : '';
-const futureBody = (o, other) => `${roadCard(o, other)}${hundredCard(o, other)}${grownCard(o, other)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}. Markets go up and down.</p>`;
+const grownCard = (o, other) => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>${other ? 'Our savings so far' : 'Dad’s savings so far'}</h2><div class="big left">${rs(o.worth)}</div>${twoBar(o.worth - o.grown, o.grown, other)}</div>` : '';
+const futureBody = (o, other) => `${other ? '' : roadCard(o)}${hundredCard(o, other)}${grownCard(o, other)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}. Markets go up and down.</p>`;
 const futureScreen = () => S.me.ours ? `<section class="wrap future"><div class="row"><button class="icon" data-a="tab" data-v="money" aria-label="Back to Money" style="margin-left:-12px">${ICONS.back}</button><h1>Our future</h1></div>${futureBody(S.me.ours)}</section>` : moneyScreen();
 // Someone in the family who may look at this one page and nothing else. The script sends that code no entries and ignores anything sent with it.
 const isViewer = () => !!S.me && S.me.role === 'view';
