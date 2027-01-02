@@ -466,7 +466,9 @@ function nextDue(x) {
 const longMonth = m => `${mName(m)} ${m.slice(0, 4)}`;
 const monthsTo = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5, 7) - +a.slice(5, 7);
 const about = n => n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} crore` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} lakh` : rs(n);
-// Both girls sit the SSC in the same year; two more years of school and a four-year degree follow.
+// What is still to come is an estimate, so it is rounded to be read at a glance: ~₹2 crore.
+const nearly = n => n >= 9.95e6 ? `~₹${Math.round(n / 1e6) / 10} crore` : `~₹${Math.round(n / 1e5)} lakh`;
+// Both girls sit the SSC in the same year; two years of Intermediate and a four-year degree follow.
 const SCHOOL = +SSC.ask.slice(0, 4), GRAD = `${SCHOOL + 6}-05`;
 function farTo(m) {
   const n = monthsTo(today(), m), y = Math.floor(n / 12), r = n % 12;
@@ -476,7 +478,7 @@ const twoBar = (put, grew) => `<div class="two" aria-hidden="true"><i style="fle
 function roadCard(o) {
   if (monthsTo(today(), GRAD) < 1) return '';
   const now = today().slice(0, 7), at = o.at.slice(0, 7), paid = Object.keys(o.m || {}).filter(k => k <= now && o.m[k].rate > 0).sort(), past = paid.filter(k => k < now), use = past.length ? past.slice(-12) : paid, pace = use.length ? sum(use.map(k => o.m[k].kept)) / use.length : 0;
-  const stops = [[SSC.ask.slice(0, 7), 'SSC results'], [`${SCHOOL + 2}-03`, 'School finished'], [`${SCHOOL + 2}-08`, 'College begins'], [GRAD, 'Graduation']].filter(x => x[0] > now), by = m => o.worth > 0 && pace > 0 ? `<b>${about(o.worth + pace * Math.max(0, monthsTo(at, m)))}</b>` : '';
+  const stops = [[SSC.ask.slice(0, 7), 'SSC results'], [`${SCHOOL + 2}-03`, 'Intermediate finished'], [`${SCHOOL + 2}-08`, 'College begins'], [GRAD, 'Graduation']].filter(x => x[0] > now), by = m => o.worth > 0 && pace > 0 ? `<b>${nearly(o.worth + pace * Math.max(0, monthsTo(at, m)))}</b>` : '';
   return `<div class="till"><p>Your graduation</p><div class="big">${longMonth(GRAD)}</div><p class="soft">${farTo(GRAD)} from now</p>
     <div class="row between soft roadhead"><span>Your road there</span>${by(now) ? '<span>Put away by then</span>' : ''}</div>
     <ol class="road"><li class="on"><div><b>Today</b></div>${o.worth > 0 ? `<b>${about(o.worth)}</b>` : ''}</li>${stops.map(x => `<li class="${x[0] === GRAD ? 'end' : ''}"><div><b>${x[1]}</b><small>${longMonth(x[0])}</small></div>${by(x[0])}</li>`).join('')}</ol>
