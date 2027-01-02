@@ -159,7 +159,7 @@ async function syncOnce() {
     if (S.outState === sentState) { S.outState = 0; if (j.state) { S.seen = j.state.seen; S.picks = j.state.picks; S.buddy = j.state.buddy || null; S.goal = j.state.goal || null; } }
     Object.keys(sentOk).forEach(id => { if (S.outOk[id] === sentOk[id]) delete S.outOk[id]; });
     Object.keys(S.outOk).forEach(id => { if (S.entries[id] && next[id]) next[id] = S.entries[id]; });
-    S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null; if (Array.isArray(j.cover)) S.cover = j.cover;
+    S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null; if (Array.isArray(j.cover)) S.cover = j.cover; S.viewers = j.viewers || [];
     if (sentNudge !== null && S.outNudge === sentNudge) S.outNudge = null;
     if (S.outSsc === sentSsc) S.outSsc = null;
     if (family !== undefined && S.share === sentShare) S.outShare = false;
@@ -171,7 +171,7 @@ async function syncOnce() {
     if (Object.keys(S.outOk).length) recount();
     save();
     if (!$('dialog[open]') && !(V.tab === 'maybe' && $('#mName') && ($('#mName').value || $('#mAmt').value))) { const wait = (V.trickEnd || 0) - Date.now(); if (wait > 0) setTimeout(() => { if (!$('dialog[open]') && V.tab === 'garden') draw(); }, wait); else draw(); }
-    if (!S.toured && S.me.role !== 'dad' && CFG.TOUR !== false && !$('dialog[open]')) openTour();
+    if (!S.toured && S.me.role !== 'dad' && !isViewer() && CFG.TOUR !== false && !$('dialog[open]')) openTour();
     if (sentNudge !== null && S.nudge) {
       if ($('#nudge')) settingsSheet();
       if ($('#tourNudge')) $('#tourNudge').outerHTML = tourNudge();
@@ -474,15 +474,15 @@ function farTo(m) {
   const n = monthsTo(today(), m), y = Math.floor(n / 12), r = n % 12;
   return [y ? plural(y, 'year') : '', r ? plural(r, 'month') : ''].filter(Boolean).join(' and ');
 }
-const twoBar = (put, grew) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>saved by Dad</span><span><b>${rs(grew)}</b>added by time</span></div>`;
-function roadCard(o) {
+const twoBar = (put, grew, other) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>${other ? 'saved' : 'saved by Dad'}</span><span><b>${rs(grew)}</b>added by time</span></div>`;
+function roadCard(o, other) {
   if (monthsTo(today(), GRAD) < 1) return '';
   const now = today().slice(0, 7), at = o.at.slice(0, 7), paid = Object.keys(o.m || {}).filter(k => k <= now && o.m[k].rate > 0).sort(), past = paid.filter(k => k < now), use = past.length ? past.slice(-12) : paid, pace = use.length ? sum(use.map(k => o.m[k].kept)) / use.length : 0;
   const stops = [[SSC.ask.slice(0, 7), 'SSC results'], [`${SCHOOL + 2}-03`, 'Intermediate finished'], [`${SCHOOL + 2}-08`, 'College begins'], [GRAD, 'Graduation']].filter(x => x[0] > now), by = m => o.worth > 0 && pace > 0 ? `<b>${nearly(o.worth + pace * Math.max(0, monthsTo(at, m)))}</b>` : '';
-  return `<div class="till"><p>Your graduation</p><div class="big">${longMonth(GRAD)}</div><p class="soft">${farTo(GRAD)} from now</p>
-    <div class="row between soft roadhead"><span>Your road there</span>${by(now) ? '<span>Put away by then</span>' : ''}</div>
+  return `<div class="till"><p>${other ? 'The girls’ graduation' : 'Your graduation'}</p><div class="big">${longMonth(GRAD)}</div><p class="soft">${farTo(GRAD)} from now</p>
+    <div class="row between soft roadhead"><span>${other ? 'Their road there' : 'Your road there'}</span>${by(now) ? '<span>Put away by then</span>' : ''}</div>
     <ol class="road"><li class="on"><div><b>Today</b></div>${o.worth > 0 ? `<b>${about(o.worth)}</b>` : ''}</li>${stops.map(x => `<li class="${x[0] === GRAD ? 'end' : ''}"><div><b>${x[1]}</b><small>${longMonth(x[0])}</small></div>${by(x[0])}</li>`).join('')}</ol>
-    ${by(now) ? `<p class="soft">If Dad keeps saving ${use.length > 1 ? 'as he has been' : `as he did in ${mName(use[0])}`}, before any growth. Graduation is for a four-year degree.</p>` : ''}</div>`;
+    ${by(now) ? `<p class="soft">${other ? `If saving goes on ${use.length > 1 ? 'as it has' : `as it did in ${mName(use[0])}`}` : `If Dad keeps saving ${use.length > 1 ? 'as he has been' : `as he did in ${mName(use[0])}`}`}, before any growth. Graduation is for a four-year degree.</p>` : ''}</div>`;
 }
 // A true-to-scale pie. The thinnest slice reaches out a little so it can be seen at all.
 function pie(parts) {
@@ -490,25 +490,28 @@ function pie(parts) {
   const cut = parts.map(p => { const a = t / 100; t += p.n; return { k: p.k, n: p.n, a, b: t / 100 }; });
   return `<svg class="pie" viewBox="0 0 200 200" role="img" aria-label="${parts.map(p => `${p.l}: ${p.say}`).join(', ')}">${cut.slice().sort((a, b) => b.n - a.n).map(c => { const r = c.n < 2 ? 98 : 90; return `<path class="c-${c.k}" d="M100 100L${pt(c.a, r)}A${r} ${r} 0 ${c.b - c.a > .5 ? 1 : 0} 1 ${pt(c.b, r)}Z"/>`; }).join('')}${cut.filter(c => c.n >= 8).map(c => { const [x, y] = pt((c.a + c.b) / 2, 56).split(' '); return `<text x="${x}" y="${+y + 7}" class="t-${c.k}">₹${Math.round(c.n)}</text>`; }).join('')}</svg>`;
 }
-function hundredCard(o) {
+function hundredCard(o, other) {
   const m = Object.keys(o.m || {}).filter(k => k <= today().slice(0, 7) && o.m[k].rate > 0).sort().pop(), x = m && o.m[m]; if (!x) return '';
   const own = Math.min(100, x.paise / 100), keep = Math.min(100 - own, x.rate), home = Math.min(100 - own - keep, x.home), left = Math.max(0, 100 - own - keep - home);
-  const parts = [['keep', keep, 'Put away for later'], ['home', home, 'Home, bills and the two of you'], ['own', own, 'Dad’s own extras'], ['left', left, m === today().slice(0, 7) ? 'Not spent yet' : 'Left over']].filter(p => p[1] > 0).map(([k, n, l]) => ({ k, n, l, say: n < 1 ? `${Math.round(n * 100)} paise` : '₹' + Math.round(n) }));
-  return `<div class="card"><h2>Where ₹100 of Dad’s salary went</h2><p class="soft">${longMonth(m)}</p><div class="piebox">${pie(parts)}
+  const parts = [['keep', keep, 'Put away for later'], ['home', home, other ? 'Home, bills and the girls' : 'Home, bills and the two of you'], ['own', own, other ? 'His own extras' : 'Dad’s own extras'], ['left', left, m === today().slice(0, 7) ? 'Not spent yet' : 'Left over']].filter(p => p[1] > 0).map(([k, n, l]) => ({ k, n, l, say: n < 1 ? `${Math.round(n * 100)} paise` : '₹' + Math.round(n) }));
+  return `<div class="card"><h2>Where ₹100 of ${other ? 'his' : 'Dad’s'} salary went</h2><p class="soft">${longMonth(m)}</p><div class="piebox">${pie(parts)}
     <div class="split4">${parts.map(p => `<div><i class="k-${p.k}"></i><span>${p.l}</span><b>${p.say}</b></div>`).join('')}</div></div></div>`;
 }
-const grownCard = o => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>Dad’s savings so far</h2><div class="big left">${rs(o.worth)}</div>${twoBar(o.worth - o.grown, o.grown)}</div>` : '';
-const futureBody = o => `${roadCard(o)}${hundredCard(o)}${grownCard(o)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}. Markets go up and down.</p>`;
+const grownCard = (o, other) => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>${other ? 'Savings so far' : 'Dad’s savings so far'}</h2><div class="big left">${rs(o.worth)}</div>${twoBar(o.worth - o.grown, o.grown, other)}</div>` : '';
+const futureBody = (o, other) => `${roadCard(o, other)}${hundredCard(o, other)}${grownCard(o, other)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}. Markets go up and down.</p>`;
 const futureScreen = () => S.me.ours ? `<section class="wrap future"><div class="row"><button class="icon" data-a="tab" data-v="money" aria-label="Back to Money" style="margin-left:-12px">${ICONS.back}</button><h1>Our future</h1></div>${futureBody(S.me.ours)}</section>` : moneyScreen();
+// Someone in the family who may look at this one page and nothing else. The script sends that code no entries and ignores anything sent with it.
+const isViewer = () => !!S.me && S.me.role === 'view';
+const viewerScreen = () => `<section class="wrap future"><h1>Our future</h1>${S.me.ours ? futureBody(S.me.ours, true) : '<p class="soft">Nothing to show right now.</p>'}<button class="link" data-a="leave">Use a different code</button></section>`;
 function futureDoor() {
   const far = monthsTo(today(), GRAD) >= 1;
   return S.me.ours ? `<button class="card door" data-a="tab" data-v="future"><span><b>Our future</b>${far ? `<small>${farTo(GRAD)} to your graduation</small>` : ''}</span>${ICONS.next}</button>` : coverCard();
 }
 // Dad can look at exactly what each girl sees.
 function oursLook(v) {
-  if (v !== undefined) V.kid = +v;
+  const guest = (S.viewers || [])[0], other = v === 'view' && !!guest; if (v !== undefined && !other) V.kid = +v;
   const k = S.kids[V.kid] || S.kids[0], o = window.HOME && HOME.ours(true); if (!k || !o) return toast('Sync first, then try again.');
-  $('#sheet').innerHTML = `<div class="sheet future"><div class="row between"><h2>What ${esc(k.name)} sees</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="seg">${S.kids.map((x, i) => `<button data-a="ourslook" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>${futureBody(o)}</div>`;
+  $('#sheet').innerHTML = `<div class="sheet future"><div class="row between"><h2>What ${esc(other ? guest : k.name)} sees</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="seg">${S.kids.map((x, i) => `<button data-a="ourslook" data-v="${i}" aria-pressed="${!other && x === k}">${esc(x.name)}</button>`).join('')}${guest ? `<button data-a="ourslook" data-v="view" aria-pressed="${other}">${esc(guest)}</button>` : ''}</div>${futureBody(o, other)}</div>`;
   openSheet();
 }
 function coverCard(hers) {
@@ -951,7 +954,7 @@ const tourNudge = () => {
 /* ---------- joining ---------- */
 function joinScreen() {
   const ready = !!CFG.API, pets = look() === LOOKS.pets;
-  return `<div class="join"><form id="join"><h1 style="font-size:40px">${pets ? 'Your pets are waiting to meet you' : 'Grow something by keeping track'}</h1><p>${ready ? 'Type the code Dad gave you. You only do this once.' : 'Setup isn’t finished: add the sheet’s address to config.js.'}</p>
+  return `<div class="join"><form id="join"><h1 style="font-size:40px">${pets ? 'Your pets are waiting to meet you' : 'Grow something by keeping track'}</h1><p>${ready ? 'Type the code you were given. You only do this once.' : 'Setup isn’t finished: add the sheet’s address to config.js.'}</p>
     <label>Your code<input type="text" id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX" required ${ready ? '' : 'disabled'}></label>
     <p id="joinErr" role="alert"></p><button class="btn" ${ready ? '' : 'disabled'}>${pets ? 'Open my Kennel Club' : 'Start my garden'}</button></form>
     <svg viewBox="0 0 390 230" aria-hidden="true"><path d="M0 90C90 50 180 90 250 78C310 68 350 60 390 66V230H0Z" fill="#2C6059"/><path d="M0 150C80 130 200 160 390 134V230H0Z" fill="#275A49"/><g transform="translate(80 128)">${treeArt(look().things[1])}</g><g transform="translate(300 118) scale(.9)">${treeArt(look().things[pets ? 0 : 8])}</g>${['food', 'quiet', 'shopping', 'fun', 'quiet', 'food', 'gifts'].map((f, i) => `<g transform="translate(${34 + i * 54} ${196 - i % 2 * 12}) scale(1.200)">${look().marks[f].art}</g>`).join('')}</svg></div>`;
@@ -969,6 +972,7 @@ function draw() {
     if (lost()) app.querySelector('.wrap').insertAdjacentHTML('afterbegin', againCard());
     return;
   }
+  if (isViewer()) { app.innerHTML = viewerScreen(); if (lost()) app.querySelector('.wrap').insertAdjacentHTML('afterbegin', againCard()); return; }
   if (toPetPage()) return;
   app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen, future: futureScreen }[V.tab]() + navBar(V.tab === 'future' ? 'money' : V.tab);
   if (lost()) { app.querySelector('.panel, .wrap').insertAdjacentHTML('afterbegin', againCard()); }
