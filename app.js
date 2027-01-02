@@ -24,7 +24,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outAlerts: null, outOk: {}, told: [] };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outAlerts: null, outOk: {}, told: [], share: false, outShare: false };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -134,9 +134,9 @@ function resync() {
 }
 async function syncOnce() {
   const code = S.code, ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
-  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentAlerts = S.outAlerts, sentOk = Object.assign({}, S.outOk);
+  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentAlerts = S.outAlerts, sentOk = Object.assign({}, S.outOk), family = window.HOME ? HOME.family() : undefined, sentShare = S.share;
   try {
-    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk), trouble: S.trouble || '' }) });
+    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, alerts: sentAlerts, decide: Object.values(sentOk), family, trouble: S.trouble || '' }) });
     let r;
     // a phone's first try sometimes drops, so a lost connection gets one more go
     try { r = await ask(); } catch (e) { if (ctl.signal.aborted) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await ask(); }
@@ -162,6 +162,8 @@ async function syncOnce() {
     S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null;
     if (sentNudge !== null && S.outNudge === sentNudge) S.outNudge = null;
     if (S.outAlerts === sentAlerts) S.outAlerts = null;
+    if (family !== undefined && S.share === sentShare) S.outShare = false;
+    if (!S.outShare && typeof j.family === 'boolean') S.share = j.family;
     Object.keys(sentReg).forEach(k => { if (S.outReg[k] === sentReg[k]) delete S.outReg[k]; });
     if (!Object.keys(S.outReg).length) S.kids = j.kids || []; V.err = '';
     if (Object.keys(S.outOk).length) recount();
@@ -443,6 +445,11 @@ function entryRow(e) {
   const tag = e.by === 'auto' ? 'Added automatically' : e.by === 'dad' ? (dad ? 'Added by you' : 'Added by Dad') : '', back = [ok, e.back ? `${rs(e.back)} paid back` : '', e.pot ? `From ${W().sav}` : ''].filter(Boolean).join(', ');
   return `<div class="entry"><span class="icon tint-${k}">${ICONS[e.cat] || ICONS.garden}</span><div>${CATS[e.cat].name}${note || tag || back ? `<small>${esc((e.by === 'auto' ? [tag, note] : [note, tag, back]).filter(Boolean).join(', '))}</small>` : ''}</div>${e.amt || e.back ? `<b>${rs(e.amt)}</b>` : ''}${mine ? `<button class="icon" data-a="judge" data-v="${esc(e.id)}" aria-label="Decide on ${CATS[e.cat].name} ${rs(e.amt)}">${ICONS.edit}</button>` : e.by !== (dad ? 'dad' : 'self') ? '' : e.cat === 'none' ? `<button class="icon" data-a="del" data-v="${esc(e.id)}" aria-label="Delete Nothing spent">${ICONS.close}</button>` : `<button class="icon" data-a="edit" data-v="${esc(e.id)}" aria-label="Edit ${CATS[e.cat].name} ${rs(e.amt)}">${ICONS.edit}</button>`}</div>`;
 }
+// Only there while Dad has the family total switched on.
+function familyCard() {
+  const f = S.me.family, y = V.month.slice(0, 4), n = !f ? 0 : V.span === 'year' ? sum(Object.keys(f).filter(m => m.slice(0, 4) === y).map(m => f[m])) : f[V.month] || 0;
+  return n ? `<div class="card"><h3>Our family in ${V.span === 'year' ? y : mName(V.month)}</h3><div class="big left">${rs(n)}</div><p class="soft">What all of us spent together, home and bills included.</p></div>` : '';
+}
 function moneyScreen() {
   const list = inMonth(V.month).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0));
   let last = '';
@@ -450,6 +457,7 @@ function moneyScreen() {
     ${V.span === 'month' ? pocketLedger(myMoney(), V.month) : savingsCard(myMoney())}
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.id)}
     ${V.span === 'month' ? insight(V.month) : ''}
+    ${familyCard()}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
     <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}${myMoney().months[V.month] ? `<div class="entry"><span class="icon" style="background:#453A1A;color:#FFD36B">${ICONS.pocket}</span><div>Pocket money<small>Added automatically on 1 ${mName(V.month)}</small></div><b>+${rs(myMoney().months[V.month].got)}</b></div>` : ''}</div>` : ''}</section>`;
 }
@@ -691,8 +699,8 @@ function daySheet(d) {
 function settingsSheet() {
   const dad = S.me.role === 'dad', wait = Object.keys(S.out).length + Object.keys(S.outParks).length + (S.outState ? 1 : 0) + Object.keys(S.outReg).length + Object.keys(S.outOk).length;
   $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>Settings</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
-    <div class="card" id="saving"><h3>Saving</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : lost() ? 'This phone lost its code. Tap Sync now to type it again.' : wait ? `${plural(wait, 'change')} waiting to sync.${V.err ? ' ' + V.why : ''} Saved on this phone until then.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
-    ${nudgeCard()}
+    <div class="card" id="saving"><h3>${dad && window.HOME ? 'The girls’ side' : 'Saving'}</h3><p>${CFG.DEMO ? 'This is a preview with made-up numbers. Nothing is saved.' : V.err === 'code' ? 'Your code no longer works. Ask Dad for a new one.' : lost() ? 'This phone lost its code. Tap Sync now to type it again.' : wait ? `${plural(wait, 'change')} waiting to sync.${V.err ? ' ' + V.why : ''} Saved on this phone until then.` : 'Everything is synced.'}</p>${CFG.DEMO ? '' : '<button class="btn line" data-a="syncnow">Sync now</button>'}</div>
+    ${dad && window.HOME ? HOME.settings() : ''}${nudgeCard()}
     <button class="btn line" data-a="tour">${dad ? 'See the girls’ welcome tour' : 'See the welcome tour'}</button>
     ${CFG.DEMO ? `<button class="btn" data-a="swap">${dad ? `See ${esc(demoDad.me.name)}’s view` : 'See Dad’s view'}</button>` : '<button class="link" data-a="leave">Use a different code</button>'}</div>`;
   openSheet();
@@ -843,10 +851,23 @@ const navBar = on => `<nav aria-label="Main">${[look().tabs[0], ['money', 'Money
 function draw() {
   const app = $('#app');
   if (!S.me) { app.innerHTML = joinScreen(); return; }
-  if (S.me.role === 'dad') { app.innerHTML = dadScreen(); if (lost()) app.querySelector('.wrap').insertAdjacentHTML('afterbegin', againCard()); return; }
+  if (S.me.role === 'dad') {
+    if (CFG.HOME && !CFG.DEMO && !window.HOME && !V.noHome) { loadHome(); app.innerHTML = '<section class="wrap"><p class="soft">Opening…</p></section>'; return; }
+    app.innerHTML = window.HOME && HOME.tab() !== 'girls' ? HOME.screen() : dadScreen();
+    if (window.HOME) app.insertAdjacentHTML('beforeend', HOME.nav());
+    if (lost()) app.querySelector('.wrap').insertAdjacentHTML('afterbegin', againCard());
+    return;
+  }
   if (toPetPage()) return;
   app.innerHTML = { garden: gardenScreen, money: moneyScreen, trees: () => treesScreen(), maybe: maybeScreen }[V.tab]() + navBar(V.tab);
   if (lost()) { app.querySelector('.panel, .wrap').insertAdjacentHTML('afterbegin', againCard()); }
+}
+// Dad's own side is a separate file with its own private sheet. The girls' phones never load it.
+function loadHome() {
+  if (V.loading) return; V.loading = true;
+  window.KIT = { $, esc, rs, today, mName, mAdd, plural, dayName, shortDay, newId, sum, openSheet, closeAll, toast, live, waiting, monthBar, draw, save, sync, addDays, CFG, S: () => S, V: () => V };
+  const add = (src, then) => { const s = document.createElement('script'); s.src = src; s.onload = then; s.onerror = () => { V.noHome = true; draw(); }; document.head.append(s); };
+  add('homerules.js', () => add('home.js', () => { if (window.HOME) Object.assign(ACT, HOME.acts); else V.noHome = true; draw(); }));
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
@@ -863,7 +884,7 @@ const ACT = {
   same: () => { closeAll(); toast('Not added twice.'); },
   cat: c => { keepNote(); const f = V.draft; if (f.edit) return saveEdit(c); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); if (f.goal) { S.goal = null; keepState(); } finish(c, +f.s, f.d, f.note, f.pot); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
-  undo: id => { const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
+  undo: id => { if (window.HOME && HOME.undo(id)) return; const e = S.entries[id] || (V.gone && V.gone.id === id ? V.gone : null); if (e) { if (e.del) { put(Object.assign({}, e, { del: false })); recount(); draw(); } else remove(id); } $('#toast').hidden = true; },
   reg: c => openRegular(c), regper: v => openRegular(V.reg.cat, !!v), regstop: () => setRegular(0),
   nudgeon: nudgeOn, nudgeoff: () => nudgeOff(), nudgeno: () => { S.nudgeNo = true; save(); draw(); toast('You can turn it on later in Settings.'); },
   tour: () => { closeAll(); openTour(); }, alerts: v => { S.outAlerts = v; save(); sync(); settingsSheet(); }, goal: goalSheet, goalgone: () => { S.goal = null; keepState(); closeAll(); draw(); toast('Goal removed. Your savings stay as they are.'.replace('savings stay as they are', W().sav + ' stays as it is')); },
@@ -876,7 +897,7 @@ const ACT = {
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async (v, el) => { if (lost()) { closeAll(); V.tab = 'garden'; draw(); $('#again').scrollIntoView({ block: 'center' }); $('#againCode').focus({ preventScroll: true }); return; } if (el) { el.disabled = true; el.textContent = 'Syncing, about 10 seconds…'; } const ok = await resync(); if (!$('#saving')) return; settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); closeAll(); if (canNudge) nudgeOff(true); if (stop) stop.abort(); stop = null; S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outAlerts = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
+  leave: () => { if (window.HOME && HOME.unsent() || Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); if (window.HOME) { HOME.forget(); S.share = S.outShare = false; } closeAll(); if (canNudge) nudgeOff(true); if (stop) stop.abort(); stop = null; S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outAlerts = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(S.entries).filter(e => !e.del && e.p === S.kids[0].id)), goal: demoDad.goal, streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
