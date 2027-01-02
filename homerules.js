@@ -41,10 +41,39 @@ function billRate(b, m) {
   return ratesIn(b.rates).filter(function (r) { return r.from <= m; }).pop() || null;
 }
 
+// Dad's side opens on the payday that paid for January 2027.
+var HOME_START = '2026-12-31';
+
+// His month runs from payday to payday. Payday is the day the salary arrives; until then, the last Monday to Friday of the month.
+function paydaysIn(spends) {
+  var out = {};
+  spends.forEach(function (e) {
+    var m = e.d.slice(0, 7);
+    if (!e.del && e.cat === 'salary' && +e.d.slice(8) >= 20 && (!out[m] || e.d < out[m])) out[m] = e.d;
+  });
+  return out;
+}
+function paydayOf(m, paydays) {
+  if (paydays && paydays[m]) return paydays[m];
+  var d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0));
+  while (d.getUTCDay() % 6 === 0) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+function nextMonth(m) {
+  var y = +m.slice(0, 4), n = +m.slice(5);
+  return n === 12 ? y + 1 + '-01' : y + '-' + (n < 9 ? '0' : '') + (n + 1);
+}
+// The month a day belongs to on his side. The girls' side keeps plain calendar months.
+function payMonth(d, paydays) {
+  var m = d.slice(0, 7);
+  return d >= paydayOf(m, paydays) ? nextMonth(m) : m;
+}
+
 // Rent for February is often paid on salary day in January, so a monthly bill paid from the 26th on counts for the next month.
-function billMonth(b, d) {
-  var m = d.slice(0, 7), r = billRate(b, m), y = +m.slice(0, 4), n = +m.slice(5), next = n === 12 ? y + 1 + '-01' : y + '-' + (n < 9 ? '0' : '') + (n + 1);
-  return r && r.every === 1 && +d.slice(8) >= 26 && billRate(b, next) ? next : m;
+function billMonth(b, d, paydays) {
+  var m = d.slice(0, 7), next = nextMonth(m), r = billRate(b, next);
+  if (r && r.every === 1) return +d.slice(8) >= 26 ? next : m;
+  return +d.slice(8) >= 26 && billRate(b, m) ? m : payMonth(d, paydays);
 }
 
 // Payments seen in email that are the same as something a girl logged: same amount, within 2 days, one for one, nearest first.
@@ -74,9 +103,9 @@ function girlsPaid(spends, girls) {
 // - a payment for a bill is never added on top of the bill
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
-function monthOf(m, spends, bills, girls, hers) {
+function monthOf(m, spends, bills, girls, hers, paydays) {
   var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, bills: [] }, paid = {}, byId = {};
-  hers = hers || girlsPaid(spends, girls);
+  hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
   var put = function (cat, amt) {
     var k = HOMECATS[cat] ? HOMECATS[cat].kind : 'spent', c = HOMECATS[cat] ? cat : 'misc';
     if (k === 'in') return;
@@ -89,13 +118,13 @@ function monthOf(m, spends, bills, girls, hers) {
   bills.forEach(function (b) { byId[b.id] = b; });
   spends.forEach(function (e) {
     if (e.del || hers[e.id]) return;
-    var b = e.bill && byId[e.bill], at = b ? billMonth(b, e.d) : e.d.slice(0, 7);
+    var b = e.bill && byId[e.bill], at = b ? billMonth(b, e.d, paydays) : payMonth(e.d, paydays);
     if (at !== m) return;
     if (b && billRate(b, m)) paid[e.bill] = (paid[e.bill] || 0) + e.amt;
     else put(e.cat, e.amt);
   });
   bills.forEach(function (b) {
-    var r = billRate(b, m); if (!r) return;
+    var r = billRate(b, m); if (!r || (HOMECATS[b.cat] && HOMECATS[b.cat].kind === 'income' && out.income)) return; // the real salary wins
     var amt = r.every === 1 && paid[b.id] ? paid[b.id] : Math.round(r.amt / r.every);
     put(b.cat, amt);
     out.bills.push({ id: b.id, amt: amt, paid: paid[b.id] || 0, rate: r });

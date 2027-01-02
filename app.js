@@ -396,9 +396,11 @@ function moneyCards(months, m, span, who) {
   return `<div class="card">${want.length ? `<h2>${rs(w)} on extras</h2>${barList(want, top, 'want')}` : '<h2>No extras yet</h2><p class="soft">They show up here once logged.</p>'}</div>
     <div class="card"><h2>Essentials</h2><p class="soft">Listed here, but not counted in the total.</p>${need.length ? need.map(([c, a]) => `<div class="row between"><span class="need" style="display:flex;gap:12px;align-items:center">${ICONS[c]}<span style="color:var(--ink)">${CATS[c].name}</span></span><b>${rs(a)}</b></div>`).join('') : held.length ? '' : '<p class="soft">None logged.</p>'}${held.length ? `<div class="row between"><span>${isDad() ? 'Waiting for your OK' : 'Waiting for Dad’s OK'} (${held.length})</span><b>${rs(sum(held.map(e => e.amt)))}</b></div>` : ''}</div>`;
 }
+// On his own side Dad's month turns over on payday.
+const lastMonth = () => window.HOME && isDad() && HOME.tab() !== 'girls' ? HOME.month() : today().slice(0, 7);
 const monthBar = () => {
   const y = V.span === 'year', label = y ? V.month.slice(0, 4) : `${mName(V.month)} ${V.month.slice(0, 4)}`;
-  const nowM = today().slice(0, 7), last = y ? V.month.slice(0, 4) >= nowM.slice(0, 4) : V.month >= nowM;
+  const nowM = lastMonth(), last = y ? V.month.slice(0, 4) >= nowM.slice(0, 4) : V.month >= nowM;
   return `<div class="seg"><button data-a="span" data-v="month" aria-pressed="${!y}">Month</button><button data-a="span" data-v="year" aria-pressed="${y}">Year</button></div>
   <div class="row between"><button class="icon" data-a="month" data-v="-1" aria-label="Earlier">${ICONS.back}</button><h2>${label}</h2><button class="icon" data-a="month" data-v="1" aria-label="Later" ${last ? 'disabled style="opacity:.25"' : ''}>${ICONS.next}</button></div>`;
 };
@@ -867,13 +869,13 @@ function loadHome() {
   if (V.loading) return; V.loading = true;
   window.KIT = { $, esc, rs, today, mName, mAdd, plural, dayName, shortDay, newId, sum, openSheet, closeAll, toast, live, waiting, monthBar, draw, save, sync, addDays, CFG, S: () => S, V: () => V };
   const add = (src, then) => { const s = document.createElement('script'); s.src = src; s.onload = then; s.onerror = () => { V.noHome = true; draw(); }; document.head.append(s); };
-  add('homerules.js', () => add('home.js', () => { if (window.HOME) Object.assign(ACT, HOME.acts); else V.noHome = true; draw(); }));
+  add('homerules.js', () => add('home.js', () => { if (window.HOME) { Object.assign(ACT, HOME.acts); V.month = lastMonth(); } else V.noHome = true; draw(); }));
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
   tab: v => { $('#toast').hidden = true; V.park = null; V.tab = v; V.month = today().slice(0, 7); V.span = 'month'; draw(); scrollTo(0, 0); },
   span: v => { V.span = v; draw(); },
-  month: v => { V.month = V.span === 'year' ? mAdd(V.month, 12 * v) : mAdd(V.month, +v); if (V.month > today().slice(0, 7)) V.month = today().slice(0, 7); draw(); },
+  month: v => { V.month = V.span === 'year' ? mAdd(V.month, 12 * v) : mAdd(V.month, +v); if (V.month > lastMonth()) V.month = lastMonth(); draw(); },
   kid: v => { V.kid = +v; draw(); },
   log: v => soon() ? toast(`Logging starts on ${shortDay(OPENS)}.`) : openLog(v), day: v => daySheet(v),
   nothing: v => finish('none', 0, v), quick: v => finish(v.split('|')[0], +v.split('|')[1], today()),
@@ -950,7 +952,7 @@ if (CFG.DEMO) [S, demoDad] = CFG.DEMO({ today, dow, mAdd }); // sample data, onl
 draw();
 sync();
 let shown = today();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (shown !== today()) { shown = today(); V.month = shown.slice(0, 7); if (!$('dialog[open]')) draw(); } resync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (shown !== today()) { shown = today(); V.month = lastMonth(); if (!$('dialog[open]')) draw(); } resync(); } });
 addEventListener('online', resync);
 if (!CFG.DEMO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!CFG.DEMO && canNudge) navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(x => { V.sub = x; if (!x && S.nudge && S.nudge.on && !$('dialog[open]')) draw(); }).catch(() => {});
