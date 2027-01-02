@@ -68,7 +68,7 @@ window.HOME = (K => {
       const fold = (list, mine, out, sent) => { const next = {}; list.forEach(x => { next[x.id] = x; }); Object.keys(sent).forEach(id => { if (out[id] === sent[id]) delete out[id]; }); Object.keys(out).forEach(id => { if (mine[id]) next[id] = mine[id]; }); return next; };
       L.spends = fold(j.spends, L.spends, L.out, a); L.bills = fold(j.bills, L.bills, L.outBills, b);
       Object.keys(c).forEach(k => { if (L.outShops[k] === c[k]) delete L.outShops[k]; });
-      Object.keys(f).forEach(k => { if (L.outItems[k] === f[k]) delete L.outItems[k]; }); noteKey(code);
+      Object.keys(f).forEach(k => { if (L.outItems[k] === f[k]) delete L.outItems[k]; }); noteKey(code); leaveKey(code);
       L.mail = j.mail || null; L.code = code; L.accounts = j.accounts || []; L.last = `${today()} ${new Date().toTimeString().slice(0, 5)}`; L.trouble = ''; err = ''; keep();
       if (!document.querySelector('dialog[open]')) K.draw();
       return true;
@@ -89,6 +89,16 @@ window.HOME = (K => {
   /* ---------- screens ---------- */
   const head = (t, add) => `<div class="row between"><h1>${t}</h1><button class="icon" data-a="settings" aria-label="Settings">${ICONS.gear}</button></div>${add || ''}`;
   const late = () => err && unsent() ? `<p class="soft" role="status">${plural(unsent(), 'change')} not sent yet. ${why} Saved on this phone.</p>` : '';
+  // One code opens everything: a device that is already signed in leaves the private code with the family sheet, and a new one collects it.
+  let asking = '';
+  const family = home => fetch(K.CFG.API, { method: 'POST', body: JSON.stringify({ code: K.S().code, home }) }).then(r => r.text()).then(t => JSON.parse(t));
+  const leaveKey = code => { if (L.left !== code) family(code).then(j => { if (j.ok && j.home === code) { L.left = code; keep(); } }).catch(() => {}); };
+  function collect() {
+    if (asking || K.CFG.DEMO) return; asking = 'yes';
+    family('').then(j => j.ok && j.home ? sync(j.home) : false).catch(() => false).then(ok => { asking = 'done'; if (!ok && !L.code) K.draw(); });
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // asks the browser not to clear the sign-in
+  const waitCard = () => { collect(); return asking === 'done' ? joinCard() : '<section class="wrap"><p class="soft">Opening your side…</p></section>'; };
   const joinCard = () => `<section class="wrap">${head('Your side')}<form class="card" id="hjoin"><h2>Type your private code</h2><p>It’s in the Settings tab of your Home ledger sheet. It is not the code you use for the girls’ app.</p><label>Your code<input type="text" id="hcode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX" required></label><p id="hjoinErr" role="alert"></p><button class="btn">Open my side</button></form></section>`;
   const bar = (c, amt, max, label, icon, cls) => `<button class="bar hbar" data-a="hcat" data-v="${c}">${icon}<span>${label}</span><b>${r0(amt)}</b><span class="t"><i class="${cls}" style="width:${Math.max(1, amt / max * 100)}%"></i></span></button>`;
   const FILL = { need: 'fill-girls', want: 'fill-extra', ask: 'fill-ask' }, CLASS = { need: 'Essential', want: 'Extra', ask: 'To decide' };
@@ -444,11 +454,11 @@ window.HOME = (K => {
 
   return {
     acts, settings, tab: () => T,
-    screen: () => L.code ? { home: homeScreen, insights: insightsScreen, entries: entriesScreen, bills: billsScreen }[T]() : joinCard(),
+    screen: () => L.code ? { home: homeScreen, insights: insightsScreen, entries: entriesScreen, bills: billsScreen }[T]() : waitCard(),
     nav: () => { const n = sum(K.S().kids.map(k => Object.keys(K.waiting(k.id)).length)); $('#app').classList.toggle('wide', T === 'insights' && !!L.code); return `<nav class="five" aria-label="Main">${[['home', 'Home', X.house], ['insights', 'Insights', X.funds], ['entries', 'Entries', ICONS.money], ['bills', 'Bills', X.tax], ['girls', 'The girls' + (n ? ` (${n})` : ''), ICONS.pets]].map(([k, l, i]) => `<button data-a="htab" data-v="${k}" ${T === k ? 'aria-current="page"' : ''}>${i}${l}</button>`).join('')}</nav>`; },
     undo: id => { const e = L.spends[id]; if (!e) return false; put(Object.assign({}, e, { del: !e.del })); K.draw(); $('#toast').hidden = true; return true; },
     // What the girls' sheet may hold of his: one number a month while sharing is on, and nothing once it is off.
     family: () => { const S = K.S(); if (!L.code || !L.last || (!S.share && !S.outShare)) return undefined; if (!S.share) return false; const out = {}; for (let m = first; m <= now(); m = mAdd(m, 1)) out[m] = Math.round(totals([m]).mine); return out; },
-    month: now, unsent, forget: () => { L = blank(); noteKey(''); T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
+    month: now, unsent, forget: () => { L = blank(); asking = ''; noteKey(''); T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
   };
 })(window.KIT);
