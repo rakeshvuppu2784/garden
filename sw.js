@@ -1,5 +1,5 @@
 // Opens the app without internet. Fresh files are used whenever there is a connection.
-const CACHE = 'garden-4';
+const CACHE = 'garden-5';
 const FILES = ['./', 'index.html', 'pets.html', 'pets.webmanifest', 'pet-gold.html', 'pet-gold.webmanifest', 'pet-choco.html', 'pet-choco.webmanifest', 'pet-grey.html', 'pet-grey.webmanifest', 'pet-tuxedo.html', 'pet-tuxedo.webmanifest', 'styles.css', 'config.js', 'shared.js', 'art.js', 'app.js', 'manifest.webmanifest', 'fonts/bricolage.woff2', 'fonts/bricolage-ext.woff2', 'fonts/figtree.woff2', 'fonts/figtree-ext.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/pets-180.png', 'icons/pets-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && x !== 'home-key').map(x => caches.delete(x)))).then(() => self.clients.claim())));
@@ -33,5 +33,7 @@ self.addEventListener('notificationclick', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  // always checks with the site for a newer file, because a phone may otherwise keep an old one for 10 minutes
+  const fresh = () => fetch(e.request, { cache: 'no-cache' });
+  e.respondWith(Promise.resolve().then(fresh).catch(() => fetch(e.request)).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });

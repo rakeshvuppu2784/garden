@@ -425,7 +425,11 @@ window.HOME = (K => {
     if (ev.target.id === 'hall') Q.all = ev.target.checked;
     if (ev.target.id === 'hshare') { K.S().share = ev.target.checked; K.S().outShare = true; K.save(); K.sync(); $('#hset').outerHTML = settings(); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  // An app left open keeps running its old version. When he comes back to it, it reloads itself if the site has a newer one.
+  const version = async () => { const r = await fetch('home.js', { method: 'HEAD', cache: 'no-cache' }); return r.ok && (r.headers.get('etag') || r.headers.get('last-modified')) || ''; };
+  let mine = ''; version().then(v => { mine = v; }).catch(() => {});
+  const renew = () => version().then(v => { if (!v) return; if (!mine) mine = v; else if (v !== mine && !document.querySelector('dialog[open]') && !unsent()) location.reload(); }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); renew(); } });
   addEventListener('online', () => sync());
   sync();
 
