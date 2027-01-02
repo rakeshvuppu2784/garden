@@ -283,3 +283,5 @@ html.mac #hjoin{max-width:440px;margin-top:40px}
 }
 @media(min-width:900px) and (max-width:1180px){html.mac :is(td,th):nth-child(7){display:none}html.mac td:nth-child(n+4):not(.c-amt){white-space:normal}html.mac td,html.mac th button{padding-left:8px;padding-right:8px}}
 @keyframes macin{from{opacity:0;transform:scale(.98)}}
+
+.coins{display:block;width:100%;max-width:420px;margin-bottom:6px}

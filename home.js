@@ -83,7 +83,7 @@ window.HOME = (K => {
       Object.keys(c).forEach(k => { if (L.outShops[k] === c[k]) delete L.outShops[k]; });
       Object.keys(f).forEach(k => { if (L.outItems[k] === f[k]) delete L.outItems[k]; }); leaveKey(code);
       memo = null;
-      L.mail = j.mail || null; L.code = code; L.accounts = j.accounts || []; L.last = `${today()} ${new Date().toTimeString().slice(0, 5)}`; L.trouble = ''; err = ''; keep();
+      L.mail = j.mail || null; L.code = code; L.accounts = j.accounts || []; L.last = `${today()} ${new Date().toTimeString().slice(0, 5)}`; L.trouble = ''; err = ''; keep(); tell();
       if (!document.querySelector('dialog[open]')) K.draw();
       return true;
     } catch (e) {
@@ -95,6 +95,17 @@ window.HOME = (K => {
     } finally { clearTimeout(limit); }
   }
   const changed = () => { keep(); sync(); if (K.S().share) K.sync(); };
+  // The few figures behind "Our future" on the girls' side. Sent only after this device has fetched the latest ledger, so an old copy never replaces newer figures.
+  let synced = false, told = '';
+  function ours(look) {
+    const S = K.S(); if (!L.code || !L.last || !look && (!synced || !S.ours)) return undefined;
+    const of = ms => { const t = totals(ms); return { kept: Math.round(t.kept), rate: t.income ? Math.min(100, Math.floor(t.kept / t.income * 100)) : 0, extra: Math.max(0, Math.round(t.mwant)) }; }, m = {}, y = {}, years = {};
+    for (let x = first; x <= now(); x = mAdd(x, 1)) { m[x] = of([x]); (years[x.slice(0, 4)] = years[x.slice(0, 4)] || []).push(x); }
+    Object.keys(years).forEach(k => { y[k] = of(years[k]); });
+    const dates = wealth().map(x => x.d).sort();
+    return { at: dates.pop() || today(), worth: wealth().length ? Math.round(worthNow()) : 0, grown: Math.max(0, Math.round(grown())), months: Math.floor(worthMonths()), m, y };
+  }
+  const tell = () => { synced = true; const o = JSON.stringify(ours() || ''); if (o !== told) { told = o; K.sync(); } };
   const put = e => { e.v = Date.now(); L.spends[e.id] = e; L.out[e.id] = e.v; changed(); };
   const putBill = b => { b.v = Date.now(); L.bills[b.id] = b; L.outBills[b.id] = b.v; changed(); };
 
@@ -557,7 +568,7 @@ window.HOME = (K => {
 
   /* ---------- settings ---------- */
   const settings = () => !L.code ? '' : `<div class="card" id="hset"><h3>Your side</h3><p>${unsent() ? `${plural(unsent(), 'change')} waiting to sync. ${why}` : 'Everything is synced.'}${L.mail && L.mail.last ? ` Bank emails last read ${dayName(L.mail.last.slice(0, 10)).replace(/^(Today|Yesterday)/, x => x.toLowerCase())} at ${L.mail.last.slice(11)}.` : ''}</p><button class="btn line" data-a="hsync">Sync now</button>
-    <label class="check"><input type="checkbox" id="hshare" ${K.S().share ? 'checked' : ''}><span>Show the girls the family total</span></label><p class="soft">${K.S().share ? 'They see one number for each month, and nothing else of yours.' : 'Off. They see nothing of yours.'}</p></div>`;
+    <label class="check"><input type="checkbox" id="hshare" ${K.S().share ? 'checked' : ''}><span>Show the girls the family total</span></label><p class="soft">${K.S().share ? 'They see one number a month for what all of us spent, home and bills included.' : 'Off. They don’t see what the home costs.'}</p><label class="check"><input type="checkbox" id="hours" ${K.S().ours ? 'checked' : ''}><span>Show the girls “Our future”</span></label><p class="soft">${K.S().ours ? 'They see what you save each month and its share of your salary, what it has all become, and one total for your own extras. From these they can work out your salary.' : 'Off. They see nothing about your savings or extras.'}</p><button class="btn line" data-a="ourslook">See what they see</button></div>`;
   const acts = {
     htab: v => { closeAll(); $('#toast').hidden = true; T = v; K.V().month = v === 'girls' ? today().slice(0, 7) : now(); K.V().span = 'month'; K.draw(); scrollTo(0, 0); },
     ins: v => INS && INS.act(v),
@@ -603,6 +614,7 @@ window.HOME = (K => {
     if (ev.target.id === 'bcat') { grabBill(); B.need = ''; drawBill(); }
     if (ev.target.id === 'bahead') { grabBill(); B.ahead = ev.target.checked ? 'yes' : ''; B.every = B.ahead ? 12 : 1; drawBill(); }
     if (ev.target.id === 'hall') Q.all = ev.target.checked;
+    if (ev.target.id === 'hours') { K.S().ours = ev.target.checked; K.S().outOurs = true; K.save(); K.sync(); $('#hset').outerHTML = settings(); }
     if (ev.target.id === 'hshare') { K.S().share = ev.target.checked; K.S().outShare = true; K.save(); K.sync(); $('#hset').outerHTML = settings(); }
   });
   // An app left open keeps running its old version. When he comes back to it, it reloads itself if the site has a newer one.
@@ -620,6 +632,6 @@ window.HOME = (K => {
     undo: id => { const e = L.spends[id]; if (!e) return false; put(Object.assign({}, e, { del: !e.del })); K.draw(); $('#toast').hidden = true; return true; },
     // What the girls' sheet may hold of his: one number a month while sharing is on, and nothing once it is off.
     family: () => { const S = K.S(); if (!L.code || !L.last || (!S.share && !S.outShare)) return undefined; if (!S.share) return false; const out = {}; for (let m = first; m <= now(); m = mAdd(m, 1)) out[m] = Math.round(totals([m]).mine); return out; },
-    month: now, unsent, forget: () => { document.documentElement.classList.remove('mac'); L = blank(); asking = ''; T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
+    ours, month: now, unsent, forget: () => { document.documentElement.classList.remove('mac'); L = blank(); synced = false; told = ''; asking = ''; T = 'home'; try { localStorage.removeItem(KEY); } catch (e) {} }
   };
 })(window.KIT);

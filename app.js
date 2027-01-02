@@ -24,7 +24,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outSsc: null, outOk: {}, told: [], share: false, outShare: false, cover: [] };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outSsc: null, outOk: {}, told: [], share: false, outShare: false, cover: [], ours: true, outOurs: false };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -134,9 +134,9 @@ function resync() {
 }
 async function syncOnce() {
   const code = S.code, ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
-  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentOk = Object.assign({}, S.outOk), sentSsc = S.outSsc, family = window.HOME ? HOME.family() : undefined, sentShare = S.share;
+  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentOk = Object.assign({}, S.outOk), sentSsc = S.outSsc, family = window.HOME ? HOME.family() : undefined, sentShare = S.share, ours = window.HOME ? HOME.ours() : undefined, sentOurs = S.ours;
   try {
-    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, decide: Object.values(sentOk), ssc: sentSsc || undefined, family, trouble: S.trouble || '' }) });
+    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, decide: Object.values(sentOk), ssc: sentSsc || undefined, family, ours, oursOn: S.outOurs ? sentOurs : undefined, trouble: S.trouble || '' }) });
     let r;
     // a phone's first try sometimes drops, so a lost connection gets one more go
     try { r = await ask(); } catch (e) { if (ctl.signal.aborted) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await ask(); }
@@ -164,6 +164,8 @@ async function syncOnce() {
     if (S.outSsc === sentSsc) S.outSsc = null;
     if (family !== undefined && S.share === sentShare) S.outShare = false;
     if (!S.outShare && typeof j.family === 'boolean') S.share = j.family;
+    if (S.ours === sentOurs) S.outOurs = false;
+    if (!S.outOurs && typeof j.oursOn === 'boolean') S.ours = j.oursOn;
     Object.keys(sentReg).forEach(k => { if (S.outReg[k] === sentReg[k]) delete S.outReg[k]; });
     if (!Object.keys(S.outReg).length) S.kids = j.kids || []; V.err = '';
     if (Object.keys(S.outOk).length) recount();
@@ -460,6 +462,31 @@ function nextDue(x) {
   while (d && d < today()) d = +d.slice(0, 4) + 1 + d.slice(4);
   return d && (!x.last || d <= x.last) ? d : '';
 }
+// What Dad puts away and what it has become, beside what she keeps of her own. Facts only, no advice. His phone sends the figures.
+const coins = (n, label) => `<svg class="coins" viewBox="0 0 200 50" role="img" aria-label="${label}">${Array.from({ length: 100 }, (_, i) => `<circle cx="${5 + i % 20 * 10}" cy="${5 + Math.floor(i / 20) * 10}" r="3.800" fill="${i < n ? '#FFC93C' : '#3A3765'}"/>`).join('')}</svg>`;
+function oursCard(o, w, entries) {
+  const y = V.span === 'year', x = o && (y ? (o.y || {})[V.month.slice(0, 4)] : (o.m || {})[V.month]);
+  if (!x || !x.kept) return '';
+  const when = y ? V.month.slice(0, 4) : mName(V.month), open = y ? V.month.slice(0, 4) === today().slice(0, 4) : V.month === today().slice(0, 7), mine = !y && w.months[V.month], kept = mine ? open ? mine.left : mine.saved : 0, rate = mine && mine.got ? Math.floor(kept / mine.got * 100) : 0;
+  const need = sum(entries.filter(e => CATS[e.cat] && CATS[e.cat].need && e.d.startsWith(y ? when : V.month)).map(e => e.amt)), line = (l, v, s) => `<div class="row between"><span>${l}${s ? `<small class="soft" style="display:block;font-size:14px">${s}</small>` : ''}</span><b style="flex:none">${v}</b></div>`;
+  const long = o.months >= 24 ? `${Math.floor(o.months / 12)}+ years` : o.months >= 1 ? plural(Math.floor(o.months), 'month') : '';
+  return `<div class="card"><h2>Our future</h2><div><div class="big left">${rs(x.kept)}</div><p class="soft">put away in ${when}</p></div>
+    ${x.rate > 0 ? `<div>${coins(x.rate, `${x.rate} of 100`)}<p>Dad kept <b>₹${x.rate} of every ₹100</b> he earned.</p></div>` : ''}
+    ${rate > 0 ? `<div>${coins(rate, `${rate} of 100`)}<p>You ${open ? 'still have' : 'kept'} <b>₹${rate} of every ₹100</b> of your pocket money.</p></div>` : ''}<hr>
+    ${o.worth > 0 ? line('Built up so far', rs(o.worth), o.grown > 0 ? `${rs(o.grown)} of it is growth, on top of what was put in` : '') : ''}
+    ${long ? line('How long it could run our home', long, 'With no salary coming in') : ''}<hr>
+    ${need ? line(`Your essentials in ${when}`, rs(need), 'Studies, travel and what you need') : ''}
+    ${line(`Dad’s own extras in ${when}`, rs(x.extra))}
+    <p class="soft">Values from ${shortDay(o.at)}. They move with the market.</p></div>`;
+}
+// Dad can look at exactly what each girl sees.
+function oursLook(v) {
+  if (v !== undefined) V.kid = +v;
+  const k = S.kids[V.kid] || S.kids[0], o = window.HOME && HOME.ours(true), was = [V.month, V.span]; if (!k || !o) return toast('Sync first, then try again.');
+  V.month = today().slice(0, 7); V.span = 'month'; const card = oursCard(o, moneyOf(k.id, k.pocket, k.allowance, recordFor(k)), live().filter(e => e.p === k.id)); [V.month, V.span] = was;
+  $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>What ${esc(k.name)} sees</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="seg">${S.kids.map((x, i) => `<button data-a="ourslook" data-v="${i}" aria-pressed="${x === k}">${esc(x.name)}</button>`).join('')}</div>${card || '<p class="soft">Nothing yet. It appears once this month’s savings are in.</p>'}</div>`;
+  openSheet();
+}
 function coverCard() {
   const list = (S.cover || []).filter(x => COVERS.some(c => c[0] === x.kind)), dad = isDad(), total = f => sum(list.filter(x => x.kind === 'life' && f(x)).map(x => x.amt));
   if (!list.length) return '';
@@ -474,7 +501,7 @@ function moneyScreen() {
     ${V.span === 'month' ? pocketLedger(myMoney(), V.month) : savingsCard(myMoney())}
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.id)}
     ${V.span === 'month' ? insight(V.month) : ''}
-    ${familyCard()}${coverCard()}
+    ${oursCard(S.me.ours, myMoney(), live())}${familyCard()}${coverCard()}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
     <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}${myMoney().months[V.month] ? `<div class="entry"><span class="icon" style="background:#453A1A;color:#FFD36B">${ICONS.pocket}</span><div>Pocket money<small>Added automatically on 1 ${mName(V.month)}</small></div><b>+${rs(myMoney().months[V.month].got)}</b></div>` : ''}</div>` : ''}</section>`;
 }
@@ -931,6 +958,7 @@ function loadHome() {
 }
 const keepNote = () => { const n = $('#note'), b = $('#back'); if (b) V.draft.back = b.value; if (n) V.draft.note = n.value.trim(); };
 const ACT = {
+  ourslook: oursLook,
   tab: v => { $('#toast').hidden = true; V.park = null; V.tab = v; V.month = today().slice(0, 7); V.span = 'month'; draw(); scrollTo(0, 0); },
   span: v => { V.span = v; draw(); },
   month: v => { V.month = V.span === 'year' ? mAdd(V.month, 12 * v) : mAdd(V.month, +v); if (V.month > lastMonth()) V.month = lastMonth(); draw(); },
@@ -957,7 +985,7 @@ const ACT = {
   skip: id => { endPark(id, 'skip'); draw(); toast('Let go. That money is still yours.'); },
   bought: id => { const x = S.parks[id]; openLog(today(), x.amt, id, x.name); },
   syncnow: async (v, el) => { if (lost()) { closeAll(); V.tab = 'garden'; draw(); $('#again').scrollIntoView({ block: 'center' }); $('#againCode').focus({ preventScroll: true }); return; } if (el) { el.disabled = true; el.textContent = 'Syncing, about 10 seconds…'; } const ok = await resync(); if (!$('#saving')) return; settingsSheet(); toast(ok ? 'Synced.' : 'Couldn’t reach the sheet. Your entries are safe on this phone.'); },
-  leave: () => { if (window.HOME && HOME.unsent() || Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); if (window.HOME) { HOME.forget(); S.share = S.outShare = false; } closeAll(); if (canNudge) nudgeOff(true); if (stop) stop.abort(); stop = null; S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
+  leave: () => { if (window.HOME && HOME.unsent() || Object.keys(S.out).length + Object.keys(S.outParks).length) return toast('Sync first, so no entries are lost.'); if (window.HOME) { HOME.forget(); S.share = S.outShare = S.outOurs = false; S.ours = true; } closeAll(); if (canNudge) nudgeOff(true); if (stop) stop.abort(); stop = null; S.nudge = null; S.outNudge = null; S.nudgeNo = false; S.toured = false; S.buddy = null; S.goal = null; S.outOk = {}; S.told = []; S.code = ''; S.me = null; S.entries = {}; S.parks = {}; S.picks = {}; S.seen = []; S.outState = 0; S.outReg = {}; S.regular = []; S.kids = []; save(); draw(); },
   swap: () => { closeAll(); const h = demoDad; demoDad = S; S = h; if (S.me.role === 'dad') S.entries = Object.assign({}, S.entries, demoDad.entries), S.kids[0] = Object.assign(S.kids[0], { months: totalsOf(Object.values(S.entries).filter(e => !e.del && e.p === S.kids[0].id)), goal: demoDad.goal, streak: streakOf(Object.values(demoDad.entries), today()), parks: Object.values(demoDad.parks) }); V.month = today().slice(0, 7); V.tab = 'garden'; draw(); scrollTo(0, 0); }
 };
 const putPark = x => { S.parks[x.id] = x; S.outParks[x.id] = Date.now(); save(); sync(); };
