@@ -24,7 +24,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outSsc: null, outOk: {}, told: [], share: false, outShare: false };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outSsc: null, outOk: {}, told: [], share: false, outShare: false, cover: [] };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -159,7 +159,7 @@ async function syncOnce() {
     if (S.outState === sentState) { S.outState = 0; if (j.state) { S.seen = j.state.seen; S.picks = j.state.picks; S.buddy = j.state.buddy || null; S.goal = j.state.goal || null; } }
     Object.keys(sentOk).forEach(id => { if (S.outOk[id] === sentOk[id]) delete S.outOk[id]; });
     Object.keys(S.outOk).forEach(id => { if (S.entries[id] && next[id]) next[id] = S.entries[id]; });
-    S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null;
+    S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null; if (Array.isArray(j.cover)) S.cover = j.cover;
     if (sentNudge !== null && S.outNudge === sentNudge) S.outNudge = null;
     if (S.outSsc === sentSsc) S.outSsc = null;
     if (family !== undefined && S.share === sentShare) S.outShare = false;
@@ -450,6 +450,23 @@ function familyCard() {
   const f = S.me.family, y = V.month.slice(0, 4), n = !f ? 0 : V.span === 'year' ? sum(Object.keys(f).filter(m => m.slice(0, 4) === y).map(m => f[m])) : f[V.month] || 0;
   return n ? `<div class="card"><h3>Our family in ${V.span === 'year' ? y : mName(V.month)}</h3><div class="big left">${rs(n)}</div><p class="soft">What all of us spent together, home and bills included.</p></div>` : '';
 }
+// What looks after the family if something goes wrong. Every name and figure comes from the Cover tab of the family sheet.
+const SHIELD = I('<path d="M12 3l8 3v6c0 5-4 8-8 9c-4-1-8-4-8-9V6Z"/><path d="M9 12l2 2l4-4"/>');
+const COVERS = [['life', 'Life cover'], ['accident', 'Accident cover'], ['health', 'Health cover'], ['gratuity', 'Gratuity built up so far']];
+const inWords = n => { const [u, w] = n >= 1e7 ? [1e7, 'crore'] : [1e5, 'lakh'], x = n / u; return n >= 1e5 && Math.abs(x * 100 - Math.round(x * 100)) < 1e-6 ? `₹${Math.round(x * 100) / 100} ${w}` : rs(n); };
+// The next yearly payment from today on, or '' once the last one is made.
+function nextDue(x) {
+  let d = /^\d{4}-\d\d-\d\d$/.test(x.next) ? x.next : '';
+  while (d && d < today()) d = +d.slice(0, 4) + 1 + d.slice(4);
+  return d && (!x.last || d <= x.last) ? d : '';
+}
+function coverCard() {
+  const list = (S.cover || []).filter(x => COVERS.some(c => c[0] === x.kind)), dad = isDad(), total = f => sum(list.filter(x => x.kind === 'life' && f(x)).map(x => x.amt));
+  if (!list.length) return '';
+  const all = total(() => true), own = total(x => x.by === 'own'), row = x => { const due = x.cost ? nextDue(x) : ''; return `<div class="entry"><span class="icon tint-need">${SHIELD}</span><div>${esc(x.name)}<small>${[x.cost ? `${rs(x.cost)} a year${due ? `, next on ${shortDay(due)} ${due.slice(0, 4)}` : ''}` : '', x.note].filter(Boolean).map(esc).join('. ')}</small></div><b>${inWords(x.amt)}</b></div>`; };
+  return `<div class="card" style="gap:4px"><h2>${dad ? 'Your family’s safety net' : 'Our safety net'}</h2>${all ? `<div class="big left">${inWords(all)}</div><p class="soft">${dad ? `Life cover in all.${own && own < all ? ` ${inWords(own)} of it is your own and stays with you in any job.` : ''} You’ve looked after them well.` : 'Life cover in all. Dad has set this up so our family is looked after, whatever happens.'}</p>` : ''}
+    ${COVERS.map(([k, l]) => { const g = list.filter(x => x.kind === k); return g.length ? `<div class="day">${l}</div>${g.map(row).join('')}` : ''; }).join('')}</div>`;
+}
 function moneyScreen() {
   const list = inMonth(V.month).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.v || 0) - (a.v || 0));
   let last = '';
@@ -457,7 +474,7 @@ function moneyScreen() {
     ${V.span === 'month' ? pocketLedger(myMoney(), V.month) : savingsCard(myMoney())}
     ${moneyCards(totalsOf(live()), V.month, V.span, S.me.id)}
     ${V.span === 'month' ? insight(V.month) : ''}
-    ${familyCard()}
+    ${familyCard()}${coverCard()}
     ${V.span === 'month' && list.length ? `<button class="btn" data-a="recap" data-v="${V.month}">See the ${mName(V.month)} recap</button>
     <div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}${myMoney().months[V.month] ? `<div class="entry"><span class="icon" style="background:#453A1A;color:#FFD36B">${ICONS.pocket}</span><div>Pocket money<small>Added automatically on 1 ${mName(V.month)}</small></div><b>+${rs(myMoney().months[V.month].got)}</b></div>` : ''}</div>` : ''}</section>`;
 }
@@ -908,7 +925,7 @@ function draw() {
 // Dad's own side is a separate file with its own private sheet. The girls' phones never load it.
 function loadHome() {
   if (V.loading) return; V.loading = true;
-  window.KIT = { $, esc, rs, today, mName, mAdd, plural, dayName, shortDay, newId, sum, openSheet, closeAll, toast, live, waiting, monthBar, draw, save, sync, addDays, moneyOf, CFG, S: () => S, V: () => V };
+  window.KIT = { $, esc, rs, today, mName, mAdd, plural, dayName, shortDay, newId, sum, openSheet, closeAll, toast, live, waiting, monthBar, draw, save, sync, addDays, moneyOf, coverCard, CFG, S: () => S, V: () => V };
   const add = (src, then) => { const s = document.createElement('script'); s.src = src; s.onload = then; s.onerror = () => { V.noHome = true; draw(); }; document.head.append(s); };
   add('homerules.js', () => add('home.js', () => { if (window.HOME) { Object.assign(ACT, HOME.acts); V.month = lastMonth(); } else V.noHome = true; draw(); }));
 }

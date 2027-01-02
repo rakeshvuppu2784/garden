@@ -213,7 +213,7 @@ window.HOME = (K => {
     const rows = Object.entries(t.cats).map(([c, a]) => [c, a]).concat(t.need ? [['need', t.need]] : [], t.want ? [['want', t.want]] : []).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1]));
     const saved = Object.entries(t.saved).sort((a, b) => b[1] - a[1]), none = !spends().length && !bills().length, add = '<button class="btn" data-a="hlog">Add a spend</button>';
     return `<section class="wrap">${head('Family spending')}${late()}${monthBar()}
-      ${goodCard(t, when)}${bigCard()}${sscDue()}${leftCard(t, when)}${t.income ? add : ''}${worthCard(t)}<div class="card"><div class="row between"><h2>What ${when} paid for</h2><b>${r0(t.total)}</b></div><p class="soft">Each rupee counted once.${V.span === 'year' ? '' : ` Your ${when} ${runs(V.month)}.`}</p>
+      ${goodCard(t, when)}${bigCard()}${sscDue()}${leftCard(t, when)}${t.income ? add : ''}${worthCard(t)}${span().includes(now()) ? K.coverCard() : ''}<div class="card"><div class="row between"><h2>What ${when} paid for</h2><b>${r0(t.total)}</b></div><p class="soft">Each rupee counted once.${V.span === 'year' ? '' : ` Your ${when} ${runs(V.month)}.`}</p>
       ${t.total ? side('You and the house', t.mine, { need: t.mneed, want: t.mwant, ask: t.mask }, Math.max(t.mine, t.girls), { need: 'mneed', want: 'mwant', ask: 'mask' }) + side('The girls', t.girls, { need: t.need, want: t.want, ask: 0 }, Math.max(t.mine, t.girls), { need: 'need', want: 'want' }) : ''}${dayLink()}</div>
       ${t.income ? '' : add}
       ${mailNote()}${balCard()}${sortCard()}${askCard()}
