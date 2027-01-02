@@ -147,7 +147,8 @@ window.HOME = (K => {
     if (n && l.left >= 0) out.push(now1 ? `All ${n} bills for ${when} are covered, even the ones that haven’t gone out yet.` : `Every bill for ${when} was covered.`);
     if (t.ahead + t.girlsAhead > 0) out.push(`${r0(t.ahead + t.girlsAhead)} of ${when}’s costs were paid long before they were due. You planned that.`);
     if (t.girls) out.push(`The girls’ ${when} is taken care of: studies, travel and pocket money.`);
-    if (months >= 1) out.push(`What you own could run this home for ${months >= 24 ? `about ${Math.floor(months / 12)} years` : plural(Math.floor(months), 'month')} with no salary at all.`);
+    if (months >= 1) out.push(`What you own could run this home for ${months >= 24 ? `more than ${Math.floor(months / 12)} years` : plural(Math.floor(months), 'month')} with no salary at all.`);
+    if (grown() > 0) out.push(`Your investments have earned ${r0(grown())} on top of what you put in.`);
     if (Math.round(t.carry) > 0) out.push(`You carried ${r0(t.carry)} into this month unspent.`);
     if (!toSort().length && !undecided().length) out.push('Everything is sorted. There’s nothing you need to do here.');
     const d = Math.floor(Date.parse(today()) / 864e5); return out.map((x, i) => out[(i + d) % out.length]).slice(0, 3);
@@ -175,14 +176,16 @@ window.HOME = (K => {
   const wealth = () => Object.values(L.worth).filter(x => !x.del), bankHas = () => bankNow(Object.values(L.spends).filter(e => !e.del), girls());
   const worthNow = () => ownedSum(wealth(), today()) + Math.max(0, bankHas());
   // How long it would last at the cost of his dearest month so far. No growth is assumed, so this errs on the low side.
-  const worthMonths = () => { if (!wealth().length) return 0; let cost = 0; for (let m = first; m <= now(); m = mAdd(m, 1)) cost = Math.max(cost, totals([m]).total); return cost > 0 ? worthNow() / cost : 0; };
+  const worthMonths = () => { if (!wealth().length) return 0; let cost = 0; for (let m = first; m <= now(); m = mAdd(m, 1)) cost = Math.max(cost, totals([m]).total); const car = sum(ownedOn(wealth(), today()).filter(x => x.kind === 'Car').map(x => x.amt)); return cost > 0 ? (worthNow() - car) / cost : 0; };
+  // What his investments earned on top of what went in. Only where the amount put in is known.
+  const grown = () => sum(ownedOn(wealth(), today()).filter(x => x.put > 0).map(x => x.amt - x.put));
   function worthCard(t) {
     if (!span().includes(now())) return '';
     const list = ownedOn(wealth(), today()), bank = Math.max(0, bankHas());
     if (!list.length) return `<div class="card"><h2>Your net worth</h2><p class="soft">Add your funds, shares, EPF and anything else once, and the total stays here.</p><button class="btn line" data-a="hown">Add what you own</button></div>`;
     const by = {}; list.forEach(x => { by[x.kind] = (by[x.kind] || 0) + (x.kind === 'Loan' ? -x.amt : x.amt); }); by['Bank and UPI Lite'] = bank;
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1])), dates = [...new Set(wealth().map(x => x.d))].sort(), last = dates[dates.length - 1], was = dates.length > 1 ? dates.filter(d => d <= K.addDays(last, -25)).pop() || dates[0] : '', diff = was ? ownedSum(wealth(), last) - ownedSum(wealth(), was) : 0, m = worthMonths(t);
-    return `<div class="card"><h2>Your net worth</h2><div class="big left">${r0(worthNow())}</div>${Math.abs(diff) >= 1 ? `<p>${diff > 0 ? `<b style="color:var(--need)">Up ${r0(diff)}</b> since ${shortDay(was)}.` : `${r0(-diff)} lower than on ${shortDay(was)}. Values move with the market, and that’s normal.`}</p>` : ''}${m >= 1 ? `<p class="soft">Enough for ${m >= 24 ? `about ${Math.floor(m / 12)} years` : plural(Math.floor(m), 'month')} of this family’s life, going by your costliest month so far and no growth at all.</p>` : ''}
+    return `<div class="card"><h2>Your net worth</h2><div class="big left">${r0(worthNow())}</div>${grown() > 0 ? `<p><b style="color:var(--need)">${r0(grown())} of it is growth</b>, on top of what you put in.</p>` : ''}${Math.abs(diff) >= 1 ? `<p>${diff > 0 ? `<b style="color:var(--need)">Up ${r0(diff)}</b> since ${shortDay(was)}.` : `${r0(-diff)} lower than on ${shortDay(was)}. Values move with the market, and that’s normal.`}</p>` : ''}${m >= 1 ? `<p class="soft">Enough for ${m >= 24 ? `more than ${Math.floor(m / 12)} years` : plural(Math.floor(m), 'month')} of this family’s life, going by your costliest month so far and no growth at all${list.some(x => x.kind === 'Car') ? '. The car isn’t counted in that' : ''}.</p>` : ''}
       <div class="bars">${rows.map(([k, a]) => `<div class="bar hbar"><span class="nm">${esc(k)}</span><b>${a < 0 ? '−' : ''}${r0(Math.abs(a))}</b><span class="t"><i class="fill-me" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div>
       <div class="row between"><span class="soft">Values from ${shortDay(last)}</span><button class="link" data-a="hown">Update</button></div></div>`;
   }

@@ -250,7 +250,7 @@ function isBig(e) {
   return !e.del && !e.bill && !e.fine && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent' && shareOut(e).reduce(function (a, x) { return a + (x.need === 'want' ? x.amt : 0); }, 0) > BIG;
 }
 // What he owns outside the bank account, as dated values. The newest one for each name counts; 0 means it is gone.
-var OWNS = ['Mutual funds', 'Indian shares', 'US shares', 'EPF and PPF', 'Deposits', 'Gold', 'Bitcoin', 'Other', 'Loan'];
+var OWNS = ['Mutual funds', 'Indian shares', 'US shares', 'EPF and PPF', 'Deposits', 'Gold', 'Bitcoin', 'Car', 'Other', 'Loan'];
 function ownedOn(list, d) {
   var out = {};
   list.filter(function (x) { return !x.del && x.d <= d; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.v - b.v; }).forEach(function (x) { out[x.name.toLowerCase()] = x; });
