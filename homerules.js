@@ -28,6 +28,30 @@ var HOMECATS = {
   meal:      { name: 'Meal card allowance', kind: 'meal' }
 };
 
+// The second level: what kind of thing it was, inside each category.
+var DETAILS = {
+  groceries: ['Milk and dairy', 'Fruit and vegetables', 'Staples', 'Snacks and sweets', 'Drinks', 'Bakery and eggs', 'Meat and fish', 'Home supplies', 'Other groceries'],
+  eatout:    ['Food delivery', 'Restaurant', 'Cafe', 'Office food', 'Street food'],
+  house:     ['Rent', 'Repairs and services', 'House help', 'Furniture', 'Home improvement', 'Society charges'],
+  utility:   ['Electricity', 'Phone', 'Internet', 'Gas', 'Water'],
+  transport: ['Fuel', 'Tolls and parking', 'Cabs and autos', 'Metro, bus, train', 'Car service'],
+  buy:       ['Gadgets', '3D printing', 'Kitchen', 'Home and decor', 'Tools', 'Skin and body care', 'Nails and make-up', 'Clothes', 'Books', 'Exam books', 'Crafts and stationery', 'Gym and sports', 'Other shopping'],
+  medical:   ['Medicines', 'Supplements', 'Doctor', 'Tests', 'Dental', 'Gym'],
+  subs:      ['Video', 'AI tools', 'Learning', 'Music', 'Apps and storage'],
+  outing:    ['Movies', 'Travel', 'Hotels', 'Events'],
+  kin:       ['Gifts', 'Money to family', 'Donations', 'Celebrations'],
+  insure:    ['Life', 'Health', 'Car'],
+  tax:       ['Income tax', 'Bank charges', 'Fees'],
+  misc:      ['Cash', 'To a person', 'Other']
+};
+// A payment with a receipt is shared out between what was bought; delivery and fees go along in proportion.
+function shareOut(e) {
+  var items = (e.items || []).filter(function (i) { return i.a > 0; }), all = items.reduce(function (s, i) { return s + i.a; }, 0);
+  if (!all || e.bill) return [{ cat: e.cat, sub: e.detail || '', amt: e.amt }];
+  if (!e.whole && all < e.amt * 0.6) items = items.concat({ c: e.cat, s: e.detail || '', a: e.amt - all }), all = e.amt; // only some of it was itemised
+  return items.map(function (i) { return { cat: i.c || e.cat, sub: i.s || '', amt: e.amt * i.a / all }; });
+}
+
 // A bill's amounts, as written in the sheet: '2027-01=2000/1, 2027-05=2200/1'.
 // Each is the month it starts, the amount, and how many months one payment covers.
 function ratesIn(text) {
@@ -119,10 +143,10 @@ function girlsPaid(spends, girls) {
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
 function monthOf(m, spends, bills, girls, hers, paydays) {
-  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
+  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
   spends = spends.filter(function (e) { return !off[e.id]; });
   hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
-  var put = function (cat, amt) {
+  var put = function (cat, amt, sub) {
     var k = HOMECATS[cat] ? HOMECATS[cat].kind : 'spent', c = HOMECATS[cat] ? cat : 'misc';
     if (k === 'in') return;
     if (k === 'meal') { out.meal += amt; return; }
@@ -130,7 +154,10 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
     else if (k === 'refund') { out.back += amt; out.mine -= amt; }
     else if (k === 'income') out.income += amt;
     else if (k === 'saved') { out.saved[c] = (out.saved[c] || 0) + amt; out.kept += amt; }
-    else { out.cats[c] = (out.cats[c] || 0) + amt; out.mine += amt; }
+    else {
+      out.cats[c] = (out.cats[c] || 0) + amt; out.mine += amt;
+      out.subs[c] = out.subs[c] || {}; sub = sub || 'Not detailed yet'; out.subs[c][sub] = (out.subs[c][sub] || 0) + amt;
+    }
   };
   bills.forEach(function (b) { byId[b.id] = b; });
   spends.forEach(function (e) {
@@ -140,12 +167,12 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
     var b = e.bill && byId[e.bill], at = b ? billMonth(b, e.d, paydays) : payMonth(e.d, paydays);
     if (at !== m) return;
     if (b && billRate(b, m)) paid[e.bill] = (paid[e.bill] || 0) + e.amt;
-    else put(e.cat, e.amt);
+    else shareOut(e).forEach(function (x) { put(x.cat, x.amt, x.sub); });
   });
   bills.forEach(function (b) {
     var r = billRate(b, m); if (!r || (HOMECATS[b.cat] && HOMECATS[b.cat].kind === 'income' && out.income)) return; // the real salary wins
     var amt = r.every === 1 && paid[b.id] ? paid[b.id] : Math.round(r.amt / r.every);
-    put(b.cat, amt);
+    put(b.cat, amt, b.name);
     out.bills.push({ id: b.id, amt: amt, paid: paid[b.id] || 0, rate: r });
   });
   girls.forEach(function (e) { if (!e.del && e.cat !== 'none' && e.d.slice(0, 7) === m) out.girls += e.amt; });
