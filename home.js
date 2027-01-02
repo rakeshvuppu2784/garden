@@ -36,10 +36,10 @@ window.HOME = (K => {
     return out;
   };
   function totals(months) {
-    const t = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, subs: {}, need: 0, want: 0, pocket: 0, bills: [] }, s = standing(), b = bills(), g = girls(), h = girlsPaid(s, g), p = paydaysIn(s);
-    months.forEach(m => { const x = monthOf(m, s, b, g, h, p); ['moved', 'income', 'mine', 'girls', 'total', 'kept', 'back', 'meal', 'onMeal'].forEach(k => { t[k] += x[k]; });
+    const t = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, subs: {}, need: 0, want: 0, pocket: 0, bills: [] }, s = standing(), b = bills(), g = girls(), h = girlsPaid(s, g), p = paydaysIn(s);
+    months.forEach(m => { const x = monthOf(m, s, b, g, h, p); ['moved', 'income', 'mine', 'girls', 'total', 'kept', 'back', 'meal', 'onMeal', 'ahead', 'girlsAhead'].forEach(k => { t[k] += x[k]; });
       K.S().kids.forEach(k => { const ex = sum(g.filter(e => e.p === k.id && !CATS[e.cat].need && e.d.startsWith(m)).map(e => e.amt)), own = k.pocket && k.pocket[m] !== undefined ? k.pocket[m] : k.allowance; t.want += ex; t.pocket += Math.max(own, ex); }); ['cats', 'saved'].forEach(k => Object.keys(x[k]).forEach(c => { t[k][c] = (t[k][c] || 0) + x[k][c]; })); Object.keys(x.subs).forEach(c => { const to = t.subs[c] = t.subs[c] || {}; Object.keys(x.subs[c]).forEach(s => { to[s] = (to[s] || 0) + x.subs[c][s]; }); }); x.bills.forEach(y => t.bills.push(Object.assign({ m }, y))); });
-    t.need = t.girls - t.want; t.fixed = sum(t.bills.filter(x => kindOf(L.bills[x.id].cat) === 'spent').map(x => x.amt));
+    t.need = t.girls - t.want; t.fixed = sum(t.bills.filter(x => x.ahead !== 'girls' && kindOf(L.bills[x.id].cat) === 'spent').map(x => x.amt));
     return t;
   }
 
@@ -104,9 +104,9 @@ window.HOME = (K => {
   // spent or not. Meal card money is separate, because the employer pays it in on top of the salary.
   function leftCard(t, when) {
     if (!t.income) return '';
-    const other = t.mine - t.fixed, left = t.income - t.kept - t.fixed - t.need - t.pocket - other + t.onMeal, out = n => (n < 0 ? '+' : '−') + r0(Math.abs(n));
+    const other = t.mine - t.fixed, due = t.fixed - t.ahead, need = t.need - t.girlsAhead, left = t.income - t.kept - due - need - t.pocket - other + t.onMeal, out = n => (n < 0 ? '+' : '−') + r0(Math.abs(n));
     return `<div class="card"><div class="big left">${left < 0 ? '−' : ''}${r0(Math.abs(left))}</div><p class="soft">${left < 0 ? `past your salary for ${when}` : `left to spend as you like in ${when}`}${t.meal ? `, plus ${r0(Math.max(0, t.meal - t.onMeal))} on the meal card` : ''}</p>
-      <div class="lines">${line('Salary', '+' + r0(t.income))}${line('Invested and saved', out(t.kept), t.kept ? 'kept' : '')}${line('Bills', out(t.fixed), 'bills')}${line('The girls’ essentials', out(t.need), 'need')}${line('The girls’ pocket money', out(t.pocket), 'want')}${line('Your other spending', out(other))}${t.onMeal ? line('Paid with the meal card', '+' + r0(t.onMeal)) : ''}</div></div>`;
+      <div class="lines">${line('Salary', '+' + r0(t.income))}${line('Invested and saved', out(t.kept), t.kept ? 'kept' : '')}${line('Bills', out(due), 'bills')}${line('The girls’ essentials', out(need), 'need')}${line('The girls’ pocket money', out(t.pocket), 'want')}${line('Your other spending', out(other))}${t.onMeal ? line('Paid with the meal card', '+' + r0(t.onMeal)) : ''}</div>${t.ahead + t.girlsAhead ? `<p class="soft">${r0(t.ahead + t.girlsAhead)} more was paid ahead, so it isn’t taken out again.</p>` : ''}</div>`;
   }
   function homeScreen() {
     const V = K.V(), t = totals(span()), when = V.span === 'year' ? V.month.slice(0, 4) : mName(V.month);
@@ -149,21 +149,22 @@ window.HOME = (K => {
     const m = now(), list = bills(), view = monthOf(m, spends(), list, []), on = {}; view.bills.forEach(x => { on[x.id] = x; });
     const shown = list.filter(b => on[b.id]).sort((a, b) => on[b.id].amt - on[a.id].amt);
     const group = (title, test, note) => { const g = shown.filter(test); return g.length ? `<div class="card" style="gap:4px"><div class="row between"><h2>${title}</h2><b>${rs(sum(g.map(b => on[b.id].amt)))}</b></div>${note ? `<p class="soft">${note}</p>` : ''}${g.map(b => { const x = on[b.id], r = x.rate; return `<button class="entry hline" data-a="hbill" data-v="${b.id}"><span class="icon tint-me">${X[b.cat]}</span><div><b>${esc(b.name)}</b><small>${r.every > 1 ? `${rs(r.amt)} ${EVERY[r.every]}` : x.paid ? `Paid in ${mName(m)}, usually ${rs(r.amt)}` : 'Usual amount'}</small></div><b>${rs(x.amt)}</b></button>`; }).join('')}</div>` : ''; };
+    const ahead = (title, g, note) => g.length ? `<div class="card" style="gap:4px"><h2>${title}</h2>${note ? `<p class="soft">${note}</p>` : ''}${g.map(b => { const r = ratesIn(b.rates)[0]; return `<button class="entry hline" data-a="hbill" data-v="${b.id}"><span class="icon tint-me">${b.ahead === 'girls' ? ICONS.pets : X[b.cat]}</span><div><b>${esc(b.name)}</b><small>${rs(r.amt)} for ${mName(r.from)} ${r.from.slice(0, 4)} to ${mName(b.to)} ${b.to.slice(0, 4)}${b.ahead === 'girls' ? ', part of the girls’ fees' : ''}</small></div><b>${rs(Math.round(r.amt / r.every))}<small> a month</small></b></button>`; }).join('')}</div>` : '';
     const k = b => kindOf(b.cat), ideas = IDEAS.filter(i => !list.some(b => b.name.toLowerCase() === i[0].toLowerCase()));
     return `<section class="wrap">${head('Bills')}${late()}<p class="soft">Each one counts itself every month, paid or not. Amounts are for one month.</p>
       <button class="btn" data-a="hbill">Add a bill</button>
       ${ideas.length ? `<div class="chips">${ideas.map(i => `<button class="chip" data-a="hidea" data-v="${i.join('|')}">${i[0]}</button>`).join('')}</div>` : ''}
-      ${group('Every month', b => k(b) === 'spent' && on[b.id].rate.every === 1)}${group('Yearly and others', b => k(b) === 'spent' && on[b.id].rate.every > 1, 'Spread evenly across the months they cover.')}${group('Saved and invested', b => k(b) === 'saved')}${group('Coming in', b => k(b) === 'income')}</section>`;
+      ${group('Every month', b => !b.ahead && k(b) === 'spent' && on[b.id].rate.every === 1)}${group('Yearly and others', b => !b.ahead && k(b) === 'spent' && on[b.id].rate.every > 1, 'Spread evenly across the months they cover.')}${ahead('Paid ahead', list.filter(b => b.ahead && on[b.id]), 'Counted in each month it covers. Not taken out of what’s left to spend, because it’s already paid.')}${ahead('Paid ahead, for later', list.filter(b => b.ahead && ratesIn(b.rates)[0].from > m), '')}${group('Saved and invested', b => k(b) === 'saved')}${group('Coming in', b => k(b) === 'income')}</section>`;
   }
   function catSheet(c) {
-    const ms = span(), t = totals(ms), tot = c === 'need' ? t.need : c === 'want' ? t.want : c === 'kept' ? t.kept : c === 'bills' ? t.fixed : c === 'moved' ? t.moved : c === 'refund' ? t.back : t.cats[c] || t.saved[c] || 0;
+    const ms = span(), t = totals(ms), tot = c === 'need' ? t.need : c === 'want' ? t.want : c === 'kept' ? t.kept : c === 'bills' ? t.fixed - t.ahead : c === 'moved' ? t.moved : c === 'refund' ? t.back : t.cats[c] || t.saved[c] || 0;
     let body;
     if (c === 'need' || c === 'want') {
       const g = within(girls(), ms).filter(e => !!CATS[e.cat].need === (c === 'need'));
       body = K.S().kids.map(k => { const own = g.filter(e => e.p === k.id), by = {}; own.forEach(e => { by[e.cat] = (by[e.cat] || 0) + e.amt; }); const r = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...r.map(x => x[1])); return r.length ? `<div class="card"><div class="row between"><h3>${esc(k.name)}</h3><b>${r0(sum(own.map(e => e.amt)))}</b></div><div class="bars">${r.map(([x, a]) => `<div class="bar">${ICONS[x]}<span>${CATS[x].name}</span><b>${r0(a)}</b><span class="t"><i class="${c === 'need' ? 'fill-girls' : 'fill-extra'}" style="width:${Math.max(1, a / max * 100)}%"></i></span></div>`).join('')}</div></div>` : ''; }).join('') + (c === 'want' ? `<p class="soft">Pocket money set aside: ${r0(t.pocket)}.</p>` : '') + '<button class="btn line" data-a="htab" data-v="girls">Open the girls’ page</button>';
     } else {
       const hm = hers(), gone = off(), list = within(spends(), ms).filter(e => hm[e.id] || gone[e.id] ? false : c === 'bills' ? false : c === 'kept' ? !billOf(e) && kindOf(e.cat) === 'saved' : c === 'moved' ? !billOf(e) && kindOf(e.cat) === 'moved' : !billOf(e) && (e.cat === c || shareOut(e).some(x => x.cat === c)) && shareOut(e).some(x => x.cat === c)), fixed = {}, kinds = Object.entries(t.subs[c] || {}).sort((a, b) => b[1] - a[1]), top = Math.max(1, ...kinds.map(k => k[1]));
-      t.bills.filter(x => c === 'bills' ? kindOf(L.bills[x.id].cat) === 'spent' : c === 'kept' ? kindOf(L.bills[x.id].cat) === 'saved' : L.bills[x.id].cat === c).forEach(x => { const f = fixed[x.id] = fixed[x.id] || { amt: 0, paid: 0 }; f.amt += x.amt; f.paid += x.paid; });
+      t.bills.filter(x => x.ahead !== 'girls' && (c === 'bills' ? !x.ahead && kindOf(L.bills[x.id].cat) === 'spent' : c === 'kept' ? kindOf(L.bills[x.id].cat) === 'saved' : L.bills[x.id].cat === c)).forEach(x => { const f = fixed[x.id] = fixed[x.id] || { amt: 0, paid: 0 }; f.amt += x.amt; f.paid += x.paid; });
       const ids = Object.keys(fixed);
       body = (kinds.length ? `<div class="card"><div class="bars">${kinds.map(([k, a]) => `<div class="bar hbar"><span class="nm">${esc(k)}</span><b>${r0(a)}</b><span class="t"><i class="fill-me" style="width:${Math.max(1, a / top * 100)}%"></i></span></div>`).join('')}</div></div>` : ids.length ? `<div class="card"><h3>Bills</h3>${ids.map(id => `<div class="row between"><span>${esc(L.bills[id].name)}</span><b>${r0(fixed[id].amt)}</b></div>`).join('')}</div>` : '') + (list.length ? `<div class="card" style="gap:4px">${days(list, kindOf(c) === 'spent' ? c : '')}</div>` : '');
     }
@@ -308,18 +309,19 @@ window.HOME = (K => {
 
   /* ---------- bills ---------- */
   function openBill(id, idea) {
-    const b = id && L.bills[id], r = b && billRate(b, now());
-    B = b ? { id, name: b.name, cat: b.cat, amt: r.amt, every: r.every } : { id: '', name: idea ? idea[0] : '', cat: idea ? idea[1] : 'house', amt: '', every: idea ? +idea[2] : 1 };
+    const b = id && L.bills[id], r = b && (billRate(b, now()) || ratesIn(b.rates)[0]);
+    B = b ? { id, name: b.name, cat: b.cat, amt: r.amt, every: r.every, ahead: b.ahead || '', from: ratesIn(b.rates)[0].from } : { id: '', name: idea ? idea[0] : '', cat: idea ? idea[1] : 'house', amt: '', every: idea ? +idea[2] : 1 };
     drawBill(); openSheet();
     if (!b) $(idea ? '#bamt' : '#bname').focus();
   }
-  const grabBill = () => { B.name = $('#bname').value; B.cat = $('#bcat').value; B.amt = $('#bamt').value; };
+  const grabBill = () => { B.name = $('#bname').value; B.cat = $('#bcat').value; B.amt = $('#bamt').value; if ($('#bmonths')) B.every = Math.min(60, Math.max(1, Math.round(+$('#bmonths').value) || 1)); };
   function drawBill() {
     const opts = (l, k) => `<optgroup label="${l}">${cats(k).map(c => `<option value="${c}" ${c === B.cat ? 'selected' : ''}>${cname(c)}</option>`).join('')}</optgroup>`, old = B.id && ratesIn(L.bills[B.id].rates)[0].from < now();
     $('#sheet').innerHTML = `<form class="sheet" id="bform" novalidate><div class="row between"><h2>${B.id ? 'Edit bill' : 'Add a bill'}</h2><button type="button" class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
       <label>Name<input type="text" id="bname" maxlength="40" autocomplete="off" value="${esc(B.name)}"></label>
       <label>Amount in rupees<input type="number" id="bamt" class="hamt" inputmode="decimal" min="1" step="any" value="${esc(B.amt)}" placeholder="0"></label>
-      <div><p style="font-weight:600;font-size:15px;margin-bottom:6px">How often</p><div class="seg">${[[1, 'Monthly'], [3, '3 months'], [6, '6 months'], [12, 'Yearly']].map(([v, l]) => `<button type="button" data-a="hevery" data-v="${v}" aria-pressed="${B.every === v}">${l}</button>`).join('')}</div></div>
+      <label class="check"><input type="checkbox" id="bahead" ${B.ahead ? 'checked' : ''}><span>Already paid ahead</span></label>
+      ${B.ahead ? `<label>How many months it covers${B.id ? '' : ', from this one'}<input type="number" id="bmonths" inputmode="numeric" min="1" max="60" value="${B.every}"></label>` : `<div><p style="font-weight:600;font-size:15px;margin-bottom:6px">How often</p><div class="seg">${[[1, 'Monthly'], [3, '3 months'], [6, '6 months'], [12, 'Yearly']].map(([v, l]) => `<button type="button" data-a="hevery" data-v="${v}" aria-pressed="${B.every === v}">${l}</button>`).join('')}</div></div>`}
       <label>Counts as<select id="bcat">${opts('Spent', 'spent')}${opts('Saved and invested', 'saved')}${opts('Coming in', 'income')}</select></label>
       <p class="soft" id="bsays">${billSays()}</p><p id="berr" role="alert" hidden></p><button class="btn">${B.id ? 'Save changes' : 'Add it'}</button>
       ${B.id ? `${old ? '<button type="button" class="btn line" data-a="hstop">Stop it from this month</button>' : ''}<button type="button" class="link" data-a="hbdel" style="text-align:center">${old ? 'Delete it from every month' : 'Delete this bill'}</button>` : ''}</form>`;
@@ -331,8 +333,8 @@ window.HOME = (K => {
     if (!name) return bad('Give it a name.');
     if (!(amt > 0 && amt <= 5e7)) return bad('Type the amount.');
     const was = B.id && L.bills[B.id], old = was ? ratesIn(was.rates) : [], rate = was && billRate(was, now());
-    const rates = rate && rate.amt === amt && rate.every === B.every ? was.rates : ratesText(old.filter(r => r.from < now()).concat({ from: now(), amt, every: B.every }));
-    putBill({ id: B.id || newId(), name, cat: B.cat, rates, to: was ? was.to : '', del: false });
+    const from = B.from || now(), rates = B.ahead ? ratesText([{ from, amt, every: B.every }]) : rate && rate.amt === amt && rate.every === B.every ? was.rates : ratesText(old.filter(r => r.from < now()).concat({ from: now(), amt, every: B.every }));
+    putBill({ id: B.id || newId(), name, cat: B.cat, rates, to: B.ahead ? mAdd(from, B.every - 1) : was && !was.ahead ? was.to : '', ahead: B.ahead || '', del: false });
     closeAll(); K.draw(); toast(B.id ? 'Changes saved.' : `${name} added.`);
   }
 
@@ -373,6 +375,7 @@ window.HOME = (K => {
   });
   document.addEventListener('change', ev => {
     if (ev.target.id === 'hday') { grab(); redraw(); }
+    if (ev.target.id === 'bahead') { grabBill(); B.ahead = ev.target.checked ? 'yes' : ''; B.every = B.ahead ? 12 : 1; drawBill(); }
     if (ev.target.id === 'hall') Q.all = ev.target.checked;
     if (ev.target.id === 'hshare') { K.S().share = ev.target.checked; K.S().outShare = true; K.save(); K.sync(); $('#hset').outerHTML = settings(); }
   });

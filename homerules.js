@@ -55,7 +55,7 @@ function shareOut(e) {
 // A bill's amounts, as written in the sheet: '2027-01=2000/1, 2027-05=2200/1'.
 // Each is the month it starts, the amount, and how many months one payment covers.
 function ratesIn(text) {
-  return String(text || '').split(',').map(function (t) { return /^\s*(\d{4}-\d{2})=([\d.]+)\/(1|3|6|12)\s*$/.exec(t); }).filter(Boolean)
+  return String(text || '').split(',').map(function (t) { return /^\s*(\d{4}-\d{2})=([\d.]+)\/([1-9]\d?)\s*$/.exec(t); }).filter(Boolean)
     .map(function (r) { return { from: r[1], amt: +r[2], every: +r[3] }; }).sort(function (a, b) { return a.from < b.from ? -1 : 1; });
 }
 function ratesText(rates) {
@@ -140,10 +140,12 @@ function girlsPaid(spends, girls) {
 // One month, all told. Every rupee lands in exactly one place:
 // - a bill counts once: a monthly one at what was really paid, or its usual amount until then; a longer one as its monthly share
 // - a payment for a bill is never added on top of the bill
+// - something paid ahead (b.ahead) counts in each month it covers, but is not owed again: 'girls' means it is part of a fee that
+//   already counts on the girls' side, so it only lowers what is still to be paid
 // - card bills, transfers and top-ups are kept aside, because the spending was already counted when it happened
 // - the girls' entries come from their own app, and a bank email about the same payment is not added to them
 function monthOf(m, spends, bills, girls, hers, paydays) {
-  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
+  var out = { cats: {}, saved: {}, moved: 0, income: 0, mine: 0, girls: 0, total: 0, kept: 0, back: 0, meal: 0, onMeal: 0, ahead: 0, girlsAhead: 0, subs: {}, bills: [] }, paid = {}, byId = {}, off = cancelledIn(spends);
   spends = spends.filter(function (e) { return !off[e.id]; });
   hers = hers || girlsPaid(spends, girls); paydays = paydays || paydaysIn(spends);
   var put = function (cat, amt, sub) {
@@ -172,8 +174,9 @@ function monthOf(m, spends, bills, girls, hers, paydays) {
   bills.forEach(function (b) {
     var r = billRate(b, m); if (!r || (HOMECATS[b.cat] && HOMECATS[b.cat].kind === 'income' && out.income)) return; // the real salary wins
     var amt = r.every === 1 && paid[b.id] ? paid[b.id] : Math.round(r.amt / r.every);
-    put(b.cat, amt, b.name);
-    out.bills.push({ id: b.id, amt: amt, paid: paid[b.id] || 0, rate: r });
+    if (b.ahead === 'girls') out.girlsAhead += amt;
+    else { put(b.cat, amt, b.name); if (b.ahead) out.ahead += amt; }
+    out.bills.push({ id: b.id, ahead: b.ahead || '', amt: amt, paid: paid[b.id] || 0, rate: r });
   });
   girls.forEach(function (e) { if (!e.del && e.cat !== 'none' && e.d.slice(0, 7) === m) out.girls += e.amt; });
   out.total = out.mine + out.girls;
