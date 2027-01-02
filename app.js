@@ -24,7 +24,7 @@ const soon = () => today() < OPENS;
 const shortDay = d => `${+d.slice(8)} ${mName(d.slice(0, 7))}`;
 const readyOn = x => addDays(x.on, waitDays(x.amt));
 
-let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outOk: {}, told: [], share: false, outShare: false };
+let S = { code: '', me: null, entries: {}, out: {}, parks: {}, outParks: {}, picks: {}, seen: [], outState: 0, outReg: {}, regular: [], kids: [], nudge: null, outNudge: null, nudgeNo: false, toured: false, buddy: null, goal: null, outSsc: null, outOk: {}, told: [], share: false, outShare: false };
 let V = { tab: 'garden', month: today().slice(0, 7), span: 'month', kid: 0, fresh: null, freshTree: null, draft: null, err: '' };
 let demoDad = null;
 
@@ -134,9 +134,9 @@ function resync() {
 }
 async function syncOnce() {
   const code = S.code, ctl = stop = new AbortController(), limit = setTimeout(() => ctl.abort(), 30000);
-  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentOk = Object.assign({}, S.outOk), family = window.HOME ? HOME.family() : undefined, sentShare = S.share;
+  const sent = Object.assign({}, S.out), sentParks = Object.assign({}, S.outParks), sentState = S.outState, sentReg = Object.assign({}, S.outReg), sentNudge = S.outNudge, sentOk = Object.assign({}, S.outOk), sentSsc = S.outSsc, family = window.HOME ? HOME.family() : undefined, sentShare = S.share;
   try {
-    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, decide: Object.values(sentOk), family, trouble: S.trouble || '' }) });
+    const ask = () => fetch(CFG.API, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ code, push: Object.keys(sent).map(id => S.entries[id]).filter(Boolean), parks: Object.keys(sentParks).map(id => S.parks[id]).filter(Boolean), state: sentState ? { seen: S.seen, picks: S.picks, buddy: S.buddy, goal: S.goal } : null, regular: Object.values(sentReg), nudge: sentNudge, decide: Object.values(sentOk), ssc: sentSsc || undefined, family, trouble: S.trouble || '' }) });
     let r;
     // a phone's first try sometimes drops, so a lost connection gets one more go
     try { r = await ask(); } catch (e) { if (ctl.signal.aborted) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await ask(); }
@@ -161,6 +161,7 @@ async function syncOnce() {
     Object.keys(S.outOk).forEach(id => { if (S.entries[id] && next[id]) next[id] = S.entries[id]; });
     S.entries = next; S.me = j.me; S.regular = j.regular || []; S.nudge = j.nudge || null;
     if (sentNudge !== null && S.outNudge === sentNudge) S.outNudge = null;
+    if (S.outSsc === sentSsc) S.outSsc = null;
     if (family !== undefined && S.share === sentShare) S.outShare = false;
     if (!S.outShare && typeof j.family === 'boolean') S.share = j.family;
     Object.keys(sentReg).forEach(k => { if (S.outReg[k] === sentReg[k]) delete S.outReg[k]; });
@@ -294,10 +295,10 @@ function playWith() { const far = scrollY > 60; scrollTo({ top: 0, behavior: 'sm
 /* ---------- pocket money and savings ---------- */
 const firstMonth = list => CFG.DEMO && !asIf ? list.map(e => e.d.slice(0, 7)).sort()[0] || today().slice(0, 7) : START.slice(0, 7);
 const recordFor = k => k ? Object.assign({ done: {}, rained: {} }, k.streak) : streakOf(Object.values(S.entries), today());
-const bdayOf = id => (S.me && S.me.id === id ? S.me : S.kids.find(k => k.id === id) || {}).bday || '';
+const personOf = id => S.me && S.me.id === id ? S.me : S.kids.find(k => k.id === id) || {};
 const moneyOf = (id, pocket, allowance, st) => {
   const list = live().filter(e => e.p === id);
-  return walletOf(list, pocket, allowance, firstMonth(list), today(), st, giftsOf(bdayOf(id), today()));
+  return walletOf(list, pocket, allowance, firstMonth(list), today(), st, awardsOf(personOf(id), today()));
 };
 const myMoney = () => moneyOf(S.me.id, S.me.pocket, S.me.allowance, recordFor());
 const jar = (amt, full) => {
@@ -362,13 +363,13 @@ function payCard(w) {
   return `<div class="card" id="pay"><h2>Badges worth real money</h2>
     ${row('full', 'Log every day of a month.', up(R.full))}${row('most', `Log ${R.mostDays} days or more.`, up(R.most))}${row('goal', `Buy a goal of ${half} or more from your ${W().sav}.`, up(R.goal))}${row('owed', `Spend past your pocket money and ${W().sav}. That part comes out of next month’s.`, `up to ${up(-R.owedMax)}`)}
     <p class="soft">Settled on the 2nd. Bonuses go into your ${W().sav}. A ${look().off} counts as logged. Missed days never cost you anything, and neither does what you buy.</p></div>
-    <div class="card"><h2>Treats from Dad</h2>${PERKS.map(p => `<div class="badge ${st.best >= p[0] ? '' : 'locked'}">${hex('#F58BB2', st.best >= p[0])}<div><b>${p[1]}</b><small>${p[0]} days in a row</small></div></div>`).join('')}</div>`;
+    ${sscCard()}<div class="card"><h2>Treats from Dad</h2>${PERKS.map(p => `<div class="badge ${st.best >= p[0] ? '' : 'locked'}">${hex('#F58BB2', st.best >= p[0])}<div><b>${p[1]}</b><small>${p[0]} days in a row</small></div></div>`).join('')}</div>`;
 }
 function savingsCard(w, name) {
   const past = Object.keys(w.months).filter(m => m < today().slice(0, 7)).reverse(), nm = mName(mAdd(today().slice(0, 7), 1));
   const done = name ? recordFor(S.kids[V.kid]).done : {}, pays = (name ? LOOKS[S.kids[V.kid].theme] || LOOKS.garden : look()).w.pay;
   return `<div class="card"><div class="row">${jar(w.pot, 6000)}<div style="display:grid;gap:4px"><h3>${W().Sav}</h3><div class="big left">${rs(w.pot)}</div><p class="soft">${name ? 'Hers to use as she likes.' : w.pot ? 'Yours to use as you like.' : past.length ? 'Empty for now. What you don’t spend goes here.' : `What you don’t spend lands here on 1 ${soon() ? mName(mAdd(OPENS.slice(0, 7), 1)) : nm}.`}</p></div></div>
-    ${giftsOf(bdayOf(name ? S.kids[V.kid].id : S.me.id), today()).slice(-1).map(g => `<div class="row between"><span>Birthday money<small class="soft" style="display:block;font-size:14px">${shortDay(g.d)}</small></span><b>+${rs(g.amt)}</b></div>`).join('')}
+    ${awardsOf(personOf(name ? S.kids[V.kid].id : S.me.id), today()).slice(-2).map(g => `<div class="row between"><span>${g.k ? 'SSC jackpot' : 'Birthday money'}<small class="soft" style="display:block;font-size:14px">${shortDay(g.d)}</small></span><b>+${rs(g.amt)}</b></div>`).join('')}
     ${past.slice(0, name ? 6 : 3).map(m => `<div class="row between"><span>${mName(m)}${name ? `<small class="soft" style="display:block;font-size:14px">${monthDays(m).filter(d => done[d]).length} of ${mLen(m)} days logged</small>` : ''}</span><b>${w.months[m].saved ? '+' + rs(w.months[m].saved) : w.months[m].out ? '−' + rs(w.months[m].out) : rs(0)}</b></div>${(w.months[mAdd(m, 1)] || { badges: [] }).badges.filter(b => b.amt > 0).map(b => `<div class="row between"><span class="soft">${pays[b.k]}, ${mName(m)}</span><b>${signed(b.amt)}</b></div>`).join('')}`).join('')}</div>`;
 }
 // One month as a short statement: what came in, what went out, what is left.
@@ -571,14 +572,14 @@ function judgeSheet(id) {
 const decided = text => { save(); sync(); recount(); closeAll(); draw(); toast(text); };
 // Birthday money waits in a box for her to open. Opened or not, it is already in her savings.
 const isBday = () => !!(S.me && S.me.bday) && today().slice(5) === S.me.bday;
-const giftNow = () => S.me.bday ? giftsOf(S.me.bday, today()).filter(g => today() <= g.day && !(S.opened || []).includes(g.d)).pop() : null;
-const giftCard = () => giftNow() ? `<button class="card gift" data-a="gift" aria-label="Open your present"><svg viewBox="-50 -62 100 66" aria-hidden="true"><g class="wob">${giftBox()}</g></svg><span><b>A present is here for you</b><small>It came early. Tap to open it.</small></span></button>` : '';
+const giftNow = () => awardsOf(S.me, today()).filter(g => today() <= (g.day || addDays(g.d, 60)) && !(S.opened || []).includes(g.k || g.d)).pop() || null;
+const giftCard = () => giftNow() ? `<button class="card gift" data-a="gift" aria-label="Open your present"><svg viewBox="-50 -62 100 66" aria-hidden="true"><g class="wob">${giftBox()}</g></svg><span><b>${giftNow().k ? 'Your SSC jackpot is here' : 'A present is here for you'}</b><small>${giftNow().k ? 'Tap to open it.' : 'It came early. Tap to open it.'}</small></span></button>` : '';
 const giftBox = () => '<rect x="-30" y="-34" width="60" height="36" rx="4" fill="#A66BEA"/><rect x="-6" y="-34" width="12" height="36" fill="#FFD84D"/><g class="lid"><rect x="-35" y="-44" width="70" height="13" rx="4" fill="#8A4FD3"/><rect x="-6" y="-44" width="12" height="13" fill="#FFD84D"/><path d="M0 -44C-8 -62 -26 -56 -16 -46ZM0 -44C8 -62 26 -56 16 -46Z" fill="#FFD84D"/></g>';
 function giftSheet() {
   const g = giftNow(); if (!g) return;
   const C = ['#F0508C', '#FFD84D', '#5AC8FA', '#7BD08F', '#FF7A4D', '#fff'], pets = look() === LOOKS.pets, n = S.buddy && pets ? esc(S.buddy.n) : '';
-  const who = pets ? buddyArt(Object.assign({}, S.buddy || { k: 'gold' }, { hat: true }), 30, 'happy') : treeArt(look().things[0]) + ['#F0508C', '#5AC8FA'].map((c, i) => balloon(i ? 34 : -34, -78, c, i)).join('');
-  const bits = Array.from({ length: 34 }, (_, i) => { const a = i * 2.4, d = 60 + i * 37 % 110; return `<g style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(-70 - Math.abs(Math.sin(a)) * d)}px;--r:${i * 67 % 360}deg;--d:${i % 6 * .05}s" class="bit">${i % 3 ? `<rect x="-4" y="-7" width="8" height="14" rx="2" fill="${C[i % 6]}"/>` : `<circle r="5" fill="${C[i % 6]}"/>`}</g>`; }).join('');
+  const who = pets ? buddyArt(Object.assign({}, S.buddy || { k: 'gold' }, { hat: g.k ? 'cap' : true }), 30, 'happy') : treeArt(look().things[0]) + ['#F0508C', '#5AC8FA'].map((c, i) => balloon(i ? 34 : -34, -78, c, i)).join('');
+  const bits = Array.from({ length: 34 }, (_, i) => { const a = i * 2.4, d = 60 + i * 37 % 110; return `<g style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(-70 - Math.abs(Math.sin(a)) * d)}px;--r:${i * 67 % 360}deg;--d:${i % 6 * .05}s" class="bit">${g.k && i % 2 ? '<circle r="9" fill="#FFC93C" stroke="#D99A0B" stroke-width="2"/><path d="M-3 -4H4M-3 -1H4M-3 -4Q4 -3 -3 2L2 5" fill="none" stroke="#A86F00" stroke-width="1.400"/>' : i % 3 ? `<rect x="-4" y="-7" width="8" height="14" rx="2" fill="${C[i % 6]}"/>` : `<circle r="5" fill="${C[i % 6]}"/>`}</g>`; }).join('');
   $('#sheet').innerHTML = `<div class="sheet present" id="present"><div class="row between"><h2 id="giftSays">For you</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
     <button class="stage" data-a="unwrap" aria-label="Open the present"><svg viewBox="-170 -250 340 290" aria-hidden="true"><ellipse cy="22" rx="120" ry="12" fill="#000" opacity=".25"/><g class="out"><g transform="translate(0 -18) scale(1.350)">${who}</g></g><g class="wob"><g transform="translate(0 20) scale(1.700)">${giftBox()}</g></g><g class="bits">${bits}</g></svg></button>
     <div class="reveal" aria-live="polite"><p class="soft" id="giftHint">Tap the box</p></div></div>`;
@@ -586,10 +587,26 @@ function giftSheet() {
 }
 function unwrap() {
   const p = $('#present'), g = giftNow(); if (!p || p.classList.contains('open') || !g) return;
-  p.classList.add('open'); S.opened = (S.opened || []).concat(g.d); save();
-  const days = Math.round((Date.parse(g.day) - Date.parse(today())) / 864e5);
-  $('#giftSays').textContent = 'From Dad, with love';
-  p.querySelector('.reveal').innerHTML = `<div class="big left">${rs(g.amt)}</div><p>It’s in your ${W().sav}, on top of your pocket money. Spend it, save it or put it towards a goal.</p><p class="soft">${days ? `${plural(days, 'day')} to your birthday${p.dataset.n ? `. ${p.dataset.n} has the hat ready` : ''}.` : 'Happy birthday!'}</p><button class="btn" data-a="giftdone">Thank you, Dad</button>`;
+  p.classList.add('open'); S.opened = (S.opened || []).concat(g.k || g.d); save();
+  const days = g.k ? 0 : Math.round((Date.parse(g.day) - Date.parse(today())) / 864e5);
+  $('#giftSays').textContent = g.k ? 'Jackpot!' : 'From Dad, with love';
+  p.querySelector('.reveal').innerHTML = `<div class="big left">${rs(g.amt)}</div><p>It’s in your ${W().sav}, on top of your pocket money. Spend it, save it or put it towards a goal.</p><p class="soft">${g.k ? `${g.m} out of ${SSC.of}. All that work was yours. Well done, ${esc(S.me.name)}.` : days ? `${plural(days, 'day')} to your birthday${p.dataset.n ? `. ${p.dataset.n} has the hat ready` : ''}.` : 'Happy birthday!'}</p><button class="btn" data-a="giftdone">Thank you, Dad</button>`;
+}
+// The targets sit with the other treats until the result is in. Then the card goes, whatever the marks were.
+const sscCard = () => S.me.ssc ? '' : `<div class="card"><h2>SSC jackpot</h2>${SSC.prizes.slice().reverse().map(p => `<div class="row between"><span>Above ${p[0]} out of ${SSC.of}</span><b style="color:var(--need)">+${rs(p[1])}</b></div>`).join('')}<p class="soft">One prize, the bigger one you reach. It goes into your ${W().sav} when your result is in.</p></div>`;
+const sscAsk = k => { const r = k.ssc, won = sscOf(r, '9999')[0]; return r ? `<div class="card"><div class="row between"><h3>SSC result</h3><button class="link" data-a="ssc">Change</button></div><p>${r.m} out of ${SSC.of}. ${won ? `${rs(won.amt)} went into her savings on ${shortDay(r.on)}.` : 'No jackpot this time.'}</p></div>`
+  : `<div class="card"><h3>SSC jackpot</h3><p class="soft">${SSC.prizes.slice().reverse().map(p => `${rs(p[1])} above ${p[0]}`).join(', or ')}. Type ${esc(k.name)}’s marks when the result is out and it reaches her by itself.</p><button class="btn line" data-a="ssc">Enter her marks</button></div>`; };
+function sscSheet() {
+  const k = S.kids[V.kid] || S.kids[0];
+  $('#sheet').innerHTML = `<form class="sheet" id="sscForm" novalidate><div class="row between"><h2>${esc(k.name)}’s SSC result</h2><button type="button" class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div>
+    <label>Marks out of ${SSC.of}<input type="number" id="sscM" inputmode="numeric" min="0" max="${SSC.of}" step="1" value="${k.ssc ? k.ssc.m : ''}"></label><p class="soft" id="sscSays"></p><button class="btn">Save</button>${k.ssc ? '<button type="button" class="btn line" data-a="sscgone">Remove this result</button>' : ''}</form>`;
+  sscSays(); openSheet(); $('#sscM').focus();
+}
+const sscMarks = () => { const v = $('#sscM').value, n = +v; return v !== '' && Number.isInteger(n) && n >= 0 && n <= SSC.of ? n : null; };
+function sscSays() { const k = S.kids[V.kid] || S.kids[0], m = sscMarks(), won = m === null ? null : sscOf({ m, on: today() }, today())[0]; $('#sscSays').textContent = m === null ? '' : won ? `${rs(won.amt)} goes into ${k.name}’s savings, with a notification to her.` : 'No jackpot. She won’t be told anything.'; }
+function setSsc(m) {
+  const k = S.kids[V.kid] || S.kids[0]; S.outSsc = Object.assign({}, S.outSsc, { [k.id]: m === null ? '' : m });
+  k.ssc = m === null ? null : { m, on: k.ssc ? k.ssc.on : today() }; save(); sync(); closeAll(); draw(); toast(m === null ? 'Result removed.' : 'Result saved.');
 }
 // Dad sees it coming, so the date is never a surprise to him.
 function giftSoon(k) {
@@ -614,7 +631,7 @@ function dadScreen() {
     ${okCard(k)}
     ${nudgeOffer()}${giftSoon(k)}
     ${pocketCard(w, k.name)}${monthBadge(w, k)}${savingsCard(w, k.name)}${goalCard(w, k.goal, k.name)}
-    ${dadParks(k)}
+    ${sscAsk(k)}${dadParks(k)}
     ${dadRegular(k)}
     ${monthBar()}${moneyCards(k.months, V.month, V.span, k.id)}
     ${list.length ? `<div class="card" style="gap:4px"><h2>Every entry</h2>${list.map(e => { const h = e.d !== last ? `<div class="day">${dayName(e.d)}</div>` : ''; last = e.d; return h + entryRow(e); }).join('')}</div>` : ''}</section>`;
@@ -906,7 +923,7 @@ const ACT = {
   when: v => { V.draft.d = v; drawLog(); },
   key: k => { const f = V.draft; if (k === 'x') f.s = f.s.slice(0, -1); else if (k === '.' ? f.s && !f.s.includes('.') : !/\.\d\d$/.test(f.s) && +(f.s + k) <= 500000) f.s = f.s === '0' && k !== '.' ? k : f.s + k; drawLog(); const b = document.querySelector(`[data-a=key][data-v="${k}"]`); if (b) b.focus({ preventScroll: true }); },
   step2: () => { V.draft.step = 2; drawLog(); openSheet(); }, step1: () => { keepNote(); V.draft.step = 1; drawLog(); },
-  edit: openEdit, gift: giftSheet, unwrap, giftdone: () => { closeAll(); draw(); scrollTo(0, 0); playWith(); },
+  edit: openEdit, gift: giftSheet, unwrap, ssc: sscSheet, sscgone: () => setSsc(null), giftdone: () => { closeAll(); draw(); scrollTo(0, 0); playWith(); },
   same: () => { closeAll(); toast('Not added twice.'); },
   cat: c => { keepNote(); const f = V.draft; if (f.edit) return saveEdit(c); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); if (f.goal) { S.goal = null; keepState(); } finish(c, +f.s, f.d, f.note, f.pot); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
@@ -950,6 +967,7 @@ document.addEventListener('keydown', ev => {
 document.addEventListener('input', ev => {
   if (ev.target.id === 'regAmt') regSays();
   if (ev.target.id === 'gAmt' || ev.target.id === 'gPer') goalSays();
+  if (ev.target.id === 'sscM') sscSays();
   if (ev.target.id === 'mAmt') { const n = +ev.target.value; $('#mWait').textContent = n > 0 ? `${W().held} for ${plural(waitDays(n), 'day')}.` : ''; }
 });
 document.addEventListener('submit', async ev => {
@@ -957,6 +975,7 @@ document.addEventListener('submit', async ev => {
   if (ev.target.id === 'again') return rejoin(ev.target.querySelector('button'));
   if (ev.target.id === 'goalForm') { const n = $('#gName').value.trim(), amt = +$('#gAmt').value, per = +$('#gPer').value; if (!n || !(amt > 0) || !(per > 0)) return; S.goal = { n, amt, per }; keepState(); closeAll(); V.tab = 'garden'; draw(); toast(`Saving for ${n}.`); return; }
   if (ev.target.id === 'buddyForm') { keepPet(); const n = V.pick.n.trim(); if (!n) return; const first = !S.buddy; S.buddy = { k: V.pick.k, n }; V.pick = null; keepState(); closeAll(); draw(); if (first) playWith(); return; }
+  if (ev.target.id === 'sscForm') { const m = sscMarks(); if (m === null) $('#sscSays').textContent = `Type a whole number from 0 to ${SSC.of}.`; else setSsc(m); return; }
   if (ev.target.id === 'regForm') { const n = +$('#regAmt').value; if (n > 0 && n <= 2000000) setRegular(n); return; }
   if (ev.target.id === 'maybeForm') {
     if (soon()) return toast(W().starts(shortDay(OPENS)));

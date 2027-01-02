@@ -148,6 +148,14 @@ function giftsOf(bday, upTo) {
   return out;
 }
 
+// The exam jackpot: one prize, the bigger one she reaches. Dad enters the marks, and it lands in her savings that day.
+var SSC = { of: 600, prizes: [[550, 5000], [500, 2000]] };
+function sscOf(r, upTo) {
+  var won = r && r.on && r.on <= upTo ? SSC.prizes.filter(function (p) { return r.m > p[0]; })[0] : null;
+  return won ? [{ d: r.on, amt: won[1], k: 'ssc' + won[1], m: r.m }] : [];
+}
+function awardsOf(p, upTo) { return giftsOf(p.bday, upTo).concat(sscOf(p.ssc, upTo)).sort(function (a, b) { return a.d < b.d ? -1 : 1; }); }
+
 function walletOf(entries, pocket, allowance, from, today, st, gifts) {
   var now = today.slice(0, 7), w = { pot: 0, months: {}, now: null };
   for (var m = from; m <= now; m = addDays(m + '-28', 7).slice(0, 7)) {

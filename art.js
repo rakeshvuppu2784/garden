@@ -146,6 +146,7 @@ const PETS = [
 ];
 
 const HAT = '<path d="M-14 -93L0 -128L14 -93Q0 -86 -14 -93Z" fill="#F0508C"/><path d="M-10 -103L8 -108M-6 -113L5 -116" stroke="#FFD84D" stroke-width="3.500" stroke-linecap="round"/><circle cy="-129" r="5" fill="#FFD84D"/>';
+const CAP = '<path d="M-15 -98V-90Q0 -82 15 -90V-98Z" fill="#2A3FB8"/><path d="M0 -116L32 -103L0 -90L-32 -103Z" fill="#3D5BF0"/><path d="M0 -103L24 -98V-84" fill="none" stroke="#FFD84D" stroke-width="2.500" stroke-linecap="round"/><circle cx="24" cy="-82" r="4" fill="#FFD84D"/>';
 // Balloons and bunting, on her birthday only.
 const balloon = (x, y, c, i) => `<g transform="translate(${x} ${y})"><g class="bob" style="--d:${-i * .8}s"><path d="M0 20Q-5 40 2 62" fill="none" stroke="#fff" stroke-width="1.500" opacity=".7"/><path d="M-4 23L0 17L4 23Z" fill="${c}"/><ellipse rx="15" ry="19" fill="${c}"/><ellipse cx="-5" cy="-7" rx="3.500" ry="5.500" fill="#fff" opacity=".55"/></g></g>`;
 const PARTY = () => `<g aria-hidden="true"><path d="M0 205Q195 223 390 205" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>${Array.from({ length: 12 }, (_, i) => `<path d="M${i * 33 + 6} ${206 + Math.sin(i / 11 * Math.PI) * 7}h20l-10 19Z" fill="${['#F0508C', '#FFD84D', '#5AC8FA', '#7BD08F'][i % 4]}"/>`).join('')}${[[34, 262, '#F0508C'], [66, 246, '#FFD84D'], [356, 250, '#5AC8FA'], [326, 268, '#A66BEA']].map((b, i) => balloon(...b, i)).join('')}</g>`;
@@ -181,7 +182,7 @@ function petArt(t, mood, baby, hat) {
   const collar = `<path d="M-17 -49C-8 -43 8 -43 17 -49" fill="none" stroke="${t.collar}" stroke-width="6" stroke-linecap="round"/><circle cy="-41" r="4.500" fill="#FFD84D" stroke="#C98A0B" stroke-width="1.300"/>`;
   // The moving parts: tail, ears, eyes, tongue and head each have their own motion (see styles.css).
   const low = `<g class="tail ${t.cat ? 'slow' : ''}">${tail}</g><g class="chestm">${body}${chest}${coat}</g>${paws}`;
-  const high = `<g class="headm"><g class="ears">${back}</g>${head}${mark}${t.mark === 'mask' || t.mark === 'brow' ? '' : muzzle}<g class="flops">${flop}</g><g class="${mood ? '' : 'blink'}">${eyes}</g>${face}${hat ? HAT : ''}</g>${collar}`;
+  const high = `<g class="headm"><g class="ears">${back}</g>${head}${mark}${t.mark === 'mask' || t.mark === 'brow' ? '' : muzzle}<g class="flops">${flop}</g><g class="${mood ? '' : 'blink'}">${eyes}</g>${face}${hat === 'cap' ? CAP : hat ? HAT : ''}</g>${collar}`;
   return `<g class="pet" style="--d:${-((t.days || 3) * 7 % 43) / 10}s">${baby ? `<g transform="scale(.76)">${low}</g><g transform="translate(0 12)">${high}</g>` : low + high}</g>`;
 }
 // Her own first pet. She picks one and names it, and it grows as she logs.
