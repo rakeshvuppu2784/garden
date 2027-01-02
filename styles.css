@@ -218,6 +218,8 @@ input[type=text],input[type=number]{height:50px;border:2px solid var(--line);bor
 .present.open .out{transform:translateY(-6px) scale(1);animation:popout .8s .12s cubic-bezier(.3,1.6,.5,1) backwards}@keyframes popout{from{transform:translateY(20px) scale(0)}}
 .present.open .bits{opacity:1}.present.open .bit{transform:translate(var(--x),var(--y)) rotate(var(--r));animation:burst 1.1s calc(.12s + var(--d)) cubic-bezier(.15,.8,.3,1) backwards,flutter 2.4s calc(1.3s + var(--d)) ease-in-out infinite alternate}
 @keyframes burst{from{transform:translate(0,-10px) rotate(0) scale(0)}}@keyframes flutter{to{transform:translate(var(--x),calc(var(--y) + 14px)) rotate(calc(var(--r) + 120deg))}}
+.card.good{background:linear-gradient(160deg,#2B3F7E,#33306F 55%,#4A2D63);color:#fff;gap:12px}.good .hi{color:#C9D3FF;font-weight:600}.good h2{font-size:25px;line-height:1.2}.wins{display:grid;gap:10px}.wins>div{display:flex;gap:10px;align-items:flex-start}.tick{width:22px;height:22px;flex:none;margin-top:1px}.treat{background:rgba(255,255,255,.1);border-radius:14px;padding:12px 14px;display:grid;gap:4px}
+.how summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:#A9B9FF;cursor:pointer;list-style:none}.how summary::-webkit-details-marker{display:none}.how summary::after{content:'';width:8px;height:8px;margin-left:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}.how[open] summary::after{transform:rotate(225deg)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 hr{border:0;border-top:2px solid var(--line);margin:0;width:100%}
 

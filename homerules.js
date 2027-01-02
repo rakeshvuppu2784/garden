@@ -240,6 +240,20 @@ function prevMonth(m) { var y = +m.slice(0, 4), n = +m.slice(5); return n === 1 
 function askNow(spends, today) {
   var off = cancelledIn(spends), from = new Date(Date.parse(today) - 14 * 864e5).toISOString().slice(0, 10);
   return spends.filter(function (e) { return !e.del && !off[e.id] && !e.bill && e.d >= from && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent'; }).map(function (e) {
-    return { id: e.id, d: e.d, amt: e.amt, shop: e.shop, why: e.cat === 'unsorted' ? 'sort' : shareOut(e).some(function (x) { return !x.need; }) ? 'need' : '' };
+    return { id: e.id, d: e.d, amt: e.amt, shop: e.shop, why: e.cat === 'unsorted' ? 'sort' : shareOut(e).some(function (x) { return !x.need; }) ? 'need' : isBig(e) ? 'big' : '' };
   }).filter(function (x) { return x.why; });
 }
+
+// One extra above this amount gets a straight question, once. Everything below it is his to enjoy without comment.
+var BIG = 10000;
+function isBig(e) {
+  return !e.del && !e.bill && !e.fine && (HOMECATS[e.cat] || HOMECATS.misc).kind === 'spent' && shareOut(e).reduce(function (a, x) { return a + (x.need === 'want' ? x.amt : 0); }, 0) > BIG;
+}
+// What he owns outside the bank account, as dated values. The newest one for each name counts; 0 means it is gone.
+var OWNS = ['Mutual funds', 'Indian shares', 'US shares', 'EPF and PPF', 'Deposits', 'Gold', 'Bitcoin', 'Other', 'Loan'];
+function ownedOn(list, d) {
+  var out = {};
+  list.filter(function (x) { return !x.del && x.d <= d; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.v - b.v; }).forEach(function (x) { out[x.name.toLowerCase()] = x; });
+  return Object.keys(out).map(function (k) { return out[k]; }).filter(function (x) { return x.amt > 0; });
+}
+function ownedSum(list, d) { return ownedOn(list, d).reduce(function (a, x) { return a + (x.kind === 'Loan' ? -x.amt : x.amt); }, 0); }

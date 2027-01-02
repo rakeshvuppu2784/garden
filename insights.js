@@ -39,11 +39,11 @@ window.INSIGHTS = H => {
   function paceCard(m) {
     const p = pace(m); if (!p.t.income) return '<div class="card o1"><h2>Pace</h2><p class="soft">Shows up once this month’s salary arrives.</p></div>';
     const gap = p.left - p.even, next = addDays(p.end, 1);
-    const say = p.done ? `${mName(m)} finished with ${r0(p.left)} ${p.left < 0 ? 'overspent' : 'unspent'}.` : p.left <= 0 ? 'Everything free this month is spent.' : Math.abs(gap) < p.pool * 0.01 ? 'Right on an even pace.' : `${r0(Math.abs(gap))} ${gap > 0 ? 'better than' : 'behind'} an even pace.`;
+    const say = p.done ? `${mName(m)} finished with ${r0(p.left)} ${p.left < 0 ? 'over, carried into the next month' : 'still yours'}.` : p.left <= 0 ? 'This month’s free money is used. Savings, bills and the girls were set aside first.' : Math.abs(gap) < p.pool * 0.01 ? 'Right on an even pace.' : gap > 0 ? `${r0(gap)} better than an even pace. Lovely.` : `A little faster than an even pace, with ${r0(p.left)} still yours.`;
     return `<div class="card o1"><div class="row between"><h2>${p.done ? 'How it went' : 'Your pace'}</h2><span class="soft">${p.done ? '' : `Day ${p.gone} of ${p.days.length}`}</span></div>
       ${p.done ? '' : `<div><div class="big left">${r0(p.perDay)} a day</div><p class="soft">keeps you within ${r0(p.left)} until payday, ${shortDay(next)}.</p></div>`}<p><b>${say}</b></p>
       <div class="chart" id="ipace" data-m="${m}"></div><div class="legend"><span class="key"><i class="ln"></i>Left to spend</span><span class="key"><i class="ln dash"></i>Even pace</span></div>
-      <p class="soft">${p.done ? '' : p.gone < 7 ? `A forecast for the month appears after a week, on ${shortDay(addDays(p.days[0], 6))}.` : `At your usual ${r0(p.everyday)} a day, you’d reach payday with ${p.ends < 0 ? `a gap of ${r0(-p.ends)}` : r0(p.ends)}.${p.big ? ' Single buys of ₹3,000 or more are left out of “usual”.' : ''}`}</p></div>`;
+      <p class="soft">${p.done ? '' : p.gone < 7 ? `A forecast for the month appears after a week, on ${shortDay(addDays(p.days[0], 6))}.` : `At your usual ${r0(p.everyday)} a day, you’d reach payday with ${p.ends < 0 ? `${r0(-p.ends)} to take from next month` : r0(p.ends)}.${p.big ? ' Single buys of ₹3,000 or more are left out of “usual”.' : ''}`}</p></div>`;
   }
 
   /* ---------- savings ---------- */

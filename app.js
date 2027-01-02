@@ -923,7 +923,7 @@ const ACT = {
   when: v => { V.draft.d = v; drawLog(); },
   key: k => { const f = V.draft; if (k === 'x') f.s = f.s.slice(0, -1); else if (k === '.' ? f.s && !f.s.includes('.') : !/\.\d\d$/.test(f.s) && +(f.s + k) <= 500000) f.s = f.s === '0' && k !== '.' ? k : f.s + k; drawLog(); const b = document.querySelector(`[data-a=key][data-v="${k}"]`); if (b) b.focus({ preventScroll: true }); },
   step2: () => { V.draft.step = 2; drawLog(); openSheet(); }, step1: () => { keepNote(); V.draft.step = 1; drawLog(); },
-  edit: openEdit, gift: giftSheet, unwrap, ssc: sscSheet, sscgone: () => setSsc(null), giftdone: () => { closeAll(); draw(); scrollTo(0, 0); playWith(); },
+  edit: openEdit, gift: giftSheet, unwrap, ssc: v => { if (v) V.kid = +v; sscSheet(); }, sscgone: () => setSsc(null), giftdone: () => { closeAll(); draw(); scrollTo(0, 0); playWith(); },
   same: () => { closeAll(); toast('Not added twice.'); },
   cat: c => { keepNote(); const f = V.draft; if (f.edit) return saveEdit(c); const twin = !f.sure && twinOf(c, +f.s, f.d); if (twin) return askTwin(c, twin); if (f.maybe) endPark(f.maybe, 'buy'); if (f.goal) { S.goal = null; keepState(); } finish(c, +f.s, f.d, f.note, f.pot); },
   close: closeAll, del: id => { closeAll(); remove(id); toast('Entry deleted.', id); },
