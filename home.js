@@ -104,12 +104,15 @@ window.HOME = (K => {
     const old = Date.parse(L.last.replace(' ', 'T')) - Date.parse(m.last.replace(' ', 'T')) > 3 * 36e5;
     return old ? `<div class="card" style="background:#4A2B1D"><h3>Bank emails stopped coming in</h3><p>Last read ${dayName(m.last.slice(0, 10)).toLowerCase()} at ${m.last.slice(11)}. ${m.trouble ? 'Google may need your permission again: open the sheet’s script and run mailOn.' : 'It usually restarts by itself.'}</p></div>` : m.unread ? `<p class="soft">${plural(m.unread, 'bank email')} couldn’t be read. ${m.unread === 1 ? 'It’s' : 'They’re'} listed in the Mail tab of your sheet.</p>` : '';
   }
+  // nothing was tracked before the first month, so there is nowhere earlier to go
+  const monthBar = () => { const V = K.V(), b = K.monthBar(); return (V.span === 'year' ? V.month.slice(0, 4) <= first.slice(0, 4) : V.month <= first) ? b.replace('aria-label="Earlier"', 'aria-label="Earlier" disabled style="opacity:.25"') : b; };
   const runs = m => { const p = paydaysIn(spends()), from = paydayOf(mAdd(m, -1), p), to = paydayOf(m, p); return m === now() ? `started on payday, ${shortDay(from)}` : `ran from ${shortDay(from)} to ${shortDay(K.addDays(to, -1))}`; };
   // What is left of the salary once everything already promised is set aside: bills for the whole month and the girls' full pocket money,
   // spent or not. Meal card money is separate, because the employer pays it in on top of the salary.
+  function leftOf(t) { const other = t.mine - t.fixed, due = t.fixed - t.ahead, need = Math.max(0, t.need - t.girlsAhead); return { other, due, need, left: t.income - t.kept - due - need - t.pocket - other + t.onMeal + t.before - t.owed }; }
   function leftCard(t, when) {
     if (!t.income) return '';
-    const other = t.mine - t.fixed, due = t.fixed - t.ahead, need = t.need - t.girlsAhead, left = t.income - t.kept - due - need - t.pocket - other + t.onMeal + t.before - t.owed, out = n => (n < 0 ? '+' : '−') + r0(Math.abs(n));
+    const { other, due, need, left } = leftOf(t), out = n => (n < 0 ? '+' : '−') + r0(Math.abs(n));
     return `<div class="card"><div class="big left">${left < 0 ? '−' : ''}${r0(Math.abs(left))}</div><p class="soft">${left < 0 ? `past your salary for ${when}` : `left to spend as you like in ${when}`}${t.meal ? `, plus ${r0(Math.max(0, t.meal - t.onMeal))} on the meal card` : ''}</p>
       <div class="lines">${line('Salary', '+' + r0(t.income))}${t.before ? line('Already in the bank', '+' + r0(t.before), 'before') : ''}${t.owed ? line('Card dues from before', out(t.owed), 'owed') : ''}${line('Invested and saved', out(t.kept), t.kept ? 'kept' : '')}${line('Bills', out(due), 'bills')}${line('The girls’ essentials', out(need), 'need')}${line('The girls’ pocket money', out(t.pocket), 'want')}${line('Your other spending', out(other))}${t.onMeal ? line('Paid with the meal card', '+' + r0(t.onMeal)) : ''}</div>${t.ahead + t.girlsAhead ? `<p class="soft">${r0(t.ahead + t.girlsAhead)} more was paid ahead, so it isn’t taken out again.</p>` : ''}</div>`;
   }
@@ -117,7 +120,7 @@ window.HOME = (K => {
     const V = K.V(), t = totals(span()), when = V.span === 'year' ? V.month.slice(0, 4) : mName(V.month);
     const rows = Object.entries(t.cats).map(([c, a]) => [c, a]).concat(t.need ? [['need', t.need]] : [], t.want ? [['want', t.want]] : []).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(r => r[1]));
     const saved = Object.entries(t.saved).sort((a, b) => b[1] - a[1]), none = !spends().length && !bills().length, add = '<button class="btn" data-a="hlog">Add a spend</button>';
-    return `<section class="wrap">${head('Family spending')}${late()}${K.monthBar()}
+    return `<section class="wrap">${head('Family spending')}${late()}${monthBar()}
       ${leftCard(t, when)}${t.income ? add : ''}<div class="card"><div class="big left">${r0(t.total)}</div><p class="soft">spent in ${when}, each rupee counted once.${V.span === 'year' ? '' : ` Your ${when} ${runs(V.month)}.`}</p>
       ${t.total ? side('You and the house', t.mine, { need: t.mneed, want: t.mwant, ask: t.mask }, Math.max(t.mine, t.girls), { need: 'mneed', want: 'mwant', ask: 'mask' }) + side('The girls', t.girls, { need: t.need, want: t.want, ask: 0 }, Math.max(t.mine, t.girls), { need: 'need', want: 'want' }) : ''}</div>
       ${t.income ? '' : add}
@@ -148,7 +151,7 @@ window.HOME = (K => {
   const within = (list, months) => { const p = paydaysIn(spends()); return list.filter(e => months.includes(e.p ? e.d.slice(0, 7) : e.bill ? monthFor(e) : payMonth(e.d, p))); };
   function entriesScreen() {
     const ms = span(), list = within((F === 'girls' ? [] : spends()).concat(F === 'me' ? [] : girls()), ms);
-    return `<section class="wrap">${head('Entries')}${late()}${K.monthBar()}<div class="seg">${[['all', 'All'], ['me', 'Yours'], ['girls', 'The girls']].map(([k, l]) => `<button data-a="hwho" data-v="${k}" aria-pressed="${F === k}">${l}</button>`).join('')}</div>
+    return `<section class="wrap">${head('Entries')}${late()}${monthBar()}<div class="seg">${[['all', 'All'], ['me', 'Yours'], ['girls', 'The girls']].map(([k, l]) => `<button data-a="hwho" data-v="${k}" aria-pressed="${F === k}">${l}</button>`).join('')}</div>
       <button class="btn" data-a="hlog">Add a spend</button>
       ${list.length ? `<div class="card" style="gap:4px">${days(list)}</div>` : '<div class="card"><p class="soft">Nothing here yet.</p></div>'}</section>`;
   }
@@ -184,6 +187,11 @@ window.HOME = (K => {
     $('#sheet').innerHTML = `<div class="sheet"><div class="row between"><h2>${{ mneed: 'Your essentials', mwant: 'Your extras', mask: 'To decide', need: 'The girls’ essentials', want: 'The girls’ extras', kept: 'Invested and saved', bills: 'Bills' }[c] || (c === 'moved' ? 'Moved, not spent' : cname(c))}</h2><button class="icon" data-a="close" aria-label="Close">${ICONS.close}</button></div><div class="big left">${r0(tot)}</div>${body}</div>`;
     openSheet();
   }
+
+  /* ---------- insights ---------- */
+  let INS = null;
+  { const s = document.createElement('script'); s.src = 'insights.js'; s.onload = () => { INS = window.INSIGHTS({ K, ICONS, X, FILL, head, monthBar, totals, leftOf, standing, hers, girls, billOf, monthFor, cname, kindOf, span, now, bill: id => L.bills[id], paydays: () => paydaysIn(spends()), months: () => { const o = []; for (let m = first; m <= now(); m = mAdd(m, 1)) o.push(m); return o; } }); if (T === 'insights') K.draw(); }; document.head.append(s); }
+  const insightsScreen = () => INS ? INS.screen(span()) : '<section class="wrap"><p class="soft">Opening…</p></section>';
 
   /* ---------- adding a spend ---------- */
   const KINDS = [['spent', 'Spent'], ['bill', 'A bill'], ['saved', 'Saved'], ['moved', 'Moved']];
@@ -386,6 +394,7 @@ window.HOME = (K => {
     <label class="check"><input type="checkbox" id="hshare" ${K.S().share ? 'checked' : ''}><span>Show the girls the family total</span></label><p class="soft">${K.S().share ? 'They see one number for each month, and nothing else of yours.' : 'Off. They see nothing of yours.'}</p></div>`;
   const acts = {
     htab: v => { closeAll(); $('#toast').hidden = true; T = v; K.V().month = v === 'girls' ? today().slice(0, 7) : now(); K.V().span = 'month'; K.draw(); scrollTo(0, 0); },
+    ins: v => INS && INS.act(v),
     hwho: v => { F = v; K.draw(); }, hcat: catSheet, hlog: () => openLog(), hedit: openLog, hbill: id => openBill(id), hidea: v => openBill('', v.split('|')),
     hday: v => { grab(); D.d = v; redraw(); }, hkind: v => { grab(); D.kind = v; D.cat = ''; D.bill = ''; D.detail = ''; D.need = ''; D.whole = true; redraw(); }, hacc: v => { grab(); D.acc = D.acc === v ? '' : v; redraw(); },
     hpick: v => { const [k, x] = v.split(':'); grab(); if (D[k] !== x) { D.detail = ''; D.need = ''; } D[k] = x; D.chose = D.whole = true; $('#hpicks').innerHTML = picks(); },
@@ -435,8 +444,8 @@ window.HOME = (K => {
 
   return {
     acts, settings, tab: () => T,
-    screen: () => L.code ? { home: homeScreen, entries: entriesScreen, bills: billsScreen }[T]() : joinCard(),
-    nav: () => { const n = sum(K.S().kids.map(k => Object.keys(K.waiting(k.id)).length)); return `<nav aria-label="Main">${[['home', 'Home', X.house], ['entries', 'Entries', ICONS.money], ['bills', 'Bills', X.tax], ['girls', 'The girls' + (n ? ` (${n})` : ''), ICONS.pets]].map(([k, l, i]) => `<button data-a="htab" data-v="${k}" ${T === k ? 'aria-current="page"' : ''}>${i}${l}</button>`).join('')}</nav>`; },
+    screen: () => L.code ? { home: homeScreen, insights: insightsScreen, entries: entriesScreen, bills: billsScreen }[T]() : joinCard(),
+    nav: () => { const n = sum(K.S().kids.map(k => Object.keys(K.waiting(k.id)).length)); $('#app').classList.toggle('wide', T === 'insights' && !!L.code); return `<nav class="five" aria-label="Main">${[['home', 'Home', X.house], ['insights', 'Insights', X.funds], ['entries', 'Entries', ICONS.money], ['bills', 'Bills', X.tax], ['girls', 'The girls' + (n ? ` (${n})` : ''), ICONS.pets]].map(([k, l, i]) => `<button data-a="htab" data-v="${k}" ${T === k ? 'aria-current="page"' : ''}>${i}${l}</button>`).join('')}</nav>`; },
     undo: id => { const e = L.spends[id]; if (!e) return false; put(Object.assign({}, e, { del: !e.del })); K.draw(); $('#toast').hidden = true; return true; },
     // What the girls' sheet may hold of his: one number a month while sharing is on, and nothing once it is off.
     family: () => { const S = K.S(); if (!L.code || !L.last || (!S.share && !S.outShare)) return undefined; if (!S.share) return false; const out = {}; for (let m = first; m <= now(); m = mAdd(m, 1)) out[m] = Math.round(totals([m]).mine); return out; },
