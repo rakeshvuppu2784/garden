@@ -462,7 +462,7 @@ function nextDue(x) {
   while (d && d < today()) d = +d.slice(0, 4) + 1 + d.slice(4);
   return d && (!x.last || d <= x.last) ? d : '';
 }
-// Our future: one page, one point each. Her road to graduation, where a salary goes and what time adds. Facts only, no advice, and nothing about what the home costs to run.
+// Our future: one page, one point each. Her road to graduation, where a salary goes, and what Dad has saved. Facts only, no advice, and nothing about what the home costs to run.
 const longMonth = m => `${mName(m)} ${m.slice(0, 4)}`;
 const monthsTo = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5, 7) - +a.slice(5, 7);
 const about = n => n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} crore` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} lakh` : rs(n);
@@ -472,7 +472,7 @@ function farTo(m) {
   const n = monthsTo(today(), m), y = Math.floor(n / 12), r = n % 12;
   return [y ? plural(y, 'year') : '', r ? plural(r, 'month') : ''].filter(Boolean).join(' and ');
 }
-const twoBar = (put, grew) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>put in</span><span><b>${rs(grew)}</b>grew by itself</span></div>`;
+const twoBar = (put, grew) => `<div class="two" aria-hidden="true"><i style="flex:${Math.max(1, put)}"></i><i style="flex:${Math.max(0, grew)}"></i></div><div class="keys"><span><b>${rs(put)}</b>saved by Dad</span><span><b>${rs(grew)}</b>added by time</span></div>`;
 function roadCard(o) {
   if (monthsTo(today(), GRAD) < 1) return '';
   const now = today().slice(0, 7), at = o.at.slice(0, 7), paid = Object.keys(o.m || {}).filter(k => k <= now && o.m[k].rate > 0).sort(), past = paid.filter(k => k < now), use = past.length ? past.slice(-12) : paid, pace = use.length ? sum(use.map(k => o.m[k].kept)) / use.length : 0;
@@ -495,7 +495,7 @@ function hundredCard(o) {
   return `<div class="card"><h2>Where ₹100 of Dad’s salary went</h2><p class="soft">${longMonth(m)}</p><div class="piebox">${pie(parts)}
     <div class="split4">${parts.map(p => `<div><i class="k-${p.k}"></i><span>${p.l}</span><b>${p.say}</b></div>`).join('')}</div></div></div>`;
 }
-const grownCard = o => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>What time has added</h2><div><div class="big left">${rs(o.worth)}</div><p class="soft">built up so far</p></div>${twoBar(o.worth - o.grown, o.grown)}</div>` : '';
+const grownCard = o => o.worth > 0 && o.grown > 0 && o.grown < o.worth ? `<div class="card"><h2>Dad’s savings so far</h2><div class="big left">${rs(o.worth)}</div>${twoBar(o.worth - o.grown, o.grown)}</div>` : '';
 const futureBody = o => `${roadCard(o)}${hundredCard(o)}${grownCard(o)}${coverCard(true)}<p class="soft">Values from ${shortDay(o.at)}. Markets go up and down.</p>`;
 const futureScreen = () => S.me.ours ? `<section class="wrap future"><div class="row"><button class="icon" data-a="tab" data-v="money" aria-label="Back to Money" style="margin-left:-12px">${ICONS.back}</button><h1>Our future</h1></div>${futureBody(S.me.ours)}</section>` : moneyScreen();
 function futureDoor() {
